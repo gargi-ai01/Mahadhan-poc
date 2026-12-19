@@ -1,0 +1,169 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "sqlite"
+  url      = env("DATABASE_URL")
+}
+
+model Influencer {
+  id          String   @id @default(cuid())
+  referralId  String   @unique
+  name        String
+  active      Boolean  @default(true)
+  createdAt   DateTime @default(now())
+  submissions Submission[]
+  linkClicks  LinkClick[]
+}
+
+model Farmer {
+  id        String   @id @default(cuid())
+  mobile    String   @unique
+  name      String?
+  pinCode   String?
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  submissions Submission[]
+}
+
+model OtpChallenge {
+  id        String   @id @default(cuid())
+  mobile    String
+  code      String
+  expiresAt DateTime
+  verified  Boolean  @default(false)
+  createdAt DateTime @default(now())
+
+  @@index([mobile])
+}
+
+model Product {
+  id        String  @id @default(cuid())
+  sku       String  @unique
+  name      String
+  keywords  String
+  pointsPerUnit Int @default(10)
+  active    Boolean @default(true)
+}
+
+model Submission {
+  id              String           @id @default(cuid())
+  channel         String
+  campaignId      String?
+  referralId      String?
+  typedReferral   String?
+  referralConflict Boolean         @default(false)
+  status          String           @default("SUBMITTED")
+  farmerName      String
+  pinCode         String
+  mobile          String
+  farmerId        String?
+  influencerId    String?
+  rejectionReason String?
+  reviewNote      String?
+  pointsCalculated Int?
+  createdAt       DateTime         @default(now())
+  updatedAt       DateTime         @updatedAt
+
+  farmer      Farmer?     @relation(fields: [farmerId], references: [id])
+  influencer  Influencer? @relation(fields: [influencerId], references: [id])
+  invoice     Invoice?
+  reward      Reward?
+  auditEvents AuditEvent[]
+
+  @@index([status])
+  @@index([mobile])
+  @@index([referralId])
+}
+
+model Invoice {
+  id             String   @id @default(cuid())
+  submissionId   String   @unique
+  filePath       String
+  fileName       String
+  mimeType       String
+  invoiceNumber  String?
+  invoiceDate    String?
+  dealerName     String?
+  amount         Float?
+  confidence     Float?
+  extractedJson  String?
+  duplicateOfId  String?
+  createdAt      DateTime @default(now())
+
+  submission Submission    @relation(fields: [submissionId], references: [id])
+  lines      InvoiceLine[]
+
+  @@index([invoiceNumber])
+}
+
+model InvoiceLine {
+  id         String  @id @default(cuid())
+  invoiceId  String
+  productName String
+  quantity   Float?
+  amount     Float?
+  matchedSku String?
+  eligible   Boolean @default(false)
+
+  invoice Invoice @relation(fields: [invoiceId], references: [id], onDelete: Cascade)
+}
+
+model Reward {
+  id            String   @id @default(cuid())
+  submissionId  String   @unique
+  points        Int
+  transactionId String?
+  status        String   @default("PENDING")
+  creditedAt    DateTime?
+  failureReason String?
+  createdAt     DateTime @default(now())
+
+  submission Submission @relation(fields: [submissionId], references: [id])
+}
+
+model AuditEvent {
+  id           String   @id @default(cuid())
+  submissionId String?
+  action       String
+  detail       String?
+  actor        String   @default("system")
+  createdAt    DateTime @default(now())
+
+  submission Submission? @relation(fields: [submissionId], references: [id])
+
+  @@index([submissionId])
+}
+
+model LinkClick {
+  id           String   @id @default(cuid())
+  referralId   String?
+  source       String?
+  campaignId   String?
+  influencerId String?
+  userAgent    String?
+  createdAt    DateTime @default(now())
+
+  influencer Influencer? @relation(fields: [influencerId], references: [id])
+
+  @@index([referralId])
+}
+
+model OutboundMessage {
+  id           String   @id @default(cuid())
+  channel      String   @default("whatsapp")
+  toMobile     String
+  templateKey  String
+  body         String
+  status       String   @default("QUEUED")
+  submissionId String?
+  providerRef  String?
+  error        String?
+  createdAt    DateTime @default(now())
+  sentAt       DateTime?
+
+  @@index([toMobile])
+  @@index([status])
+  @@index([submissionId])
+}
