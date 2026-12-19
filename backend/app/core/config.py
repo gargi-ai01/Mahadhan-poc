@@ -51,7 +51,7 @@ class Settings(BaseSettings):
 
     gemini_api_key: str = ""
     # Model identifier is configuration, never a literal in code (ai-applications H2).
-    gemini_model: str = "gemini-2.0-flash"
+    gemini_model: str = "gemini-3.8-flash"
     gemini_timeout_seconds: float = 60.0
     gemini_max_attempts: int = 3
     gemini_repair_retries: int = 2
