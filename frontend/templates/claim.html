@@ -9,14 +9,15 @@
     <a href="/admin" class="admin-link">Admin</a>
   </div>
 
-  <div id="claim-result" class="card card-pad" hidden></div>
+  <div id="claim-result" class="card card-pad" hidden tabindex="-1"></div>
 
   <form
     id="claim-form"
     class="card card-pad"
-    data-source="{{ source or '' }}"
-    data-ref="{{ ref_code or '' }}"
-    data-campaign="{{ campaign or '' }}"
+    novalidate
+    data-source="{{ page.source or '' }}"
+    data-ref="{{ page.ref_code or '' }}"
+    data-campaign="{{ page.campaign or '' }}"
   >
     <div class="form-head">
       <div>
@@ -24,13 +25,13 @@
         <h1 class="page-title">Claim reward points</h1>
       </div>
       <span class="badge badge-neutral">
-        {% if influencer_name %}
-          Influencer: {{ influencer_name }}
-        {% elif ref_code %}
-          Referral {{ ref_code }}
-        {% elif source == "whatsapp" %}
+        {% if page.influencer_name %}
+          Influencer: {{ page.influencer_name }}
+        {% elif page.ref_code %}
+          Referral {{ page.ref_code }}
+        {% elif page.source == "whatsapp" %}
           WhatsApp
-        {% elif source == "qr" %}
+        {% elif page.source == "qr" %}
           QR campaign
         {% else %}
           Direct visit
@@ -39,23 +40,52 @@
     </div>
 
     <p class="lead" style="margin-top: 1rem; font-size: 1rem;">
-      Enter your details and upload your fertilizer purchase invoice.
+      Enter your details, verify your mobile, and upload your fertilizer purchase invoice.
     </p>
 
     <div class="field-stack">
       <div class="field">
         <label for="farmerName">Name</label>
-        <input id="farmerName" name="farmerName" required placeholder="Full name" />
+        <input
+          id="farmerName"
+          name="farmerName"
+          autocomplete="name"
+          maxlength="100"
+          required
+          placeholder="Full name"
+        />
       </div>
       <div class="field">
         <label for="mobile">Phone number</label>
         <input
           id="mobile"
           name="mobile"
+          type="tel"
           inputmode="numeric"
+          autocomplete="tel-national"
+          pattern="[6-9][0-9]{9}"
+          maxlength="10"
           required
           placeholder="10-digit mobile"
+          aria-describedby="otp-status"
         />
+        <button id="otp-send" type="button" class="btn btn-secondary" style="margin-top: 0.5rem;">
+          Send OTP
+        </button>
+      </div>
+      <div class="field">
+        <label for="otp">OTP</label>
+        <input
+          id="otp"
+          name="otp"
+          inputmode="numeric"
+          autocomplete="one-time-code"
+          pattern="[0-9]{6}"
+          maxlength="6"
+          placeholder="6-digit code"
+          aria-describedby="otp-status"
+        />
+        <p id="otp-status" class="hint" role="status" aria-live="polite"></p>
       </div>
       <div class="field">
         <label for="pinCode">PIN code</label>
@@ -63,40 +93,42 @@
           id="pinCode"
           name="pinCode"
           inputmode="numeric"
-          pattern="\d{6}"
+          autocomplete="postal-code"
+          pattern="[0-9]{6}"
           maxlength="6"
           required
           placeholder="6-digit PIN"
         />
       </div>
       <div class="field">
-        <label for="typedReferral">Referral</label>
+        <label for="typedReferral">Referral code (optional)</label>
         <input
           id="typedReferral"
           name="typedReferral"
-          value="{{ ref_code or '' }}"
+          value="{{ page.ref_code or '' }}"
+          maxlength="64"
           placeholder="INF001"
-          {% if ref_code %}readonly{% endif %}
+          {% if page.ref_code %}readonly aria-describedby="ref-hint"{% endif %}
         />
-        {% if ref_code %}
-        <p class="hint">
-          Filled from your link{% if influencer_name %} ({{ influencer_name }}){% endif %}.
+        {% if page.ref_code %}
+        <p id="ref-hint" class="hint">
+          Filled from your link{% if page.influencer_name %} ({{ page.influencer_name }}){% endif %}.
         </p>
         {% endif %}
       </div>
       <div class="field">
-        <label for="invoice">Invoice</label>
+        <label for="invoice">Invoice (photo or PDF, up to 12 MB)</label>
         <input
           id="invoice"
           name="invoice"
           type="file"
-          accept="image/*,application/pdf"
+          accept="image/jpeg,image/png,image/webp,application/pdf"
           required
         />
       </div>
     </div>
 
-    <p id="claim-error" class="error" hidden></p>
+    <p id="claim-error" class="error" role="alert" hidden></p>
     <button id="claim-submit" type="submit" class="btn btn-primary submit-btn">Submit</button>
   </form>
 </main>

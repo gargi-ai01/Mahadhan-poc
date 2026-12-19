@@ -4,19 +4,22 @@ const noteField = document.getElementById("note");
 const buttons = box.querySelectorAll("button[data-decision]");
 
 async function decide(decision) {
+  if (decision === "reject" && !window.confirm("Reject this invoice? The farmer gets no points.")) {
+    return;
+  }
   errorBox.hidden = true;
   buttons.forEach((button) => {
     button.disabled = true;
   });
   try {
-    const response = await fetch(`/api/admin/submissions/${box.dataset.id}/review`, {
+    const response = await fetch(`/api/v1/admin/submissions/${encodeURIComponent(box.dataset.id)}/review`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ decision, note: noteField.value }),
+      body: JSON.stringify({ decision, note: noteField.value.trim() || null }),
     });
-    const payload = await response.json();
+    const payload = await response.json().catch(() => ({}));
     if (!response.ok || !payload.ok) {
-      throw new Error(payload.message || "Review failed.");
+      throw new Error(payload.message || "Review failed. Reload the page and try again.");
     }
     window.location.reload();
   } catch (error) {

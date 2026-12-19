@@ -1,47 +1,92 @@
 # Mahadhan Invoice Rewards
 
 Phase 1 of the WhatsApp-enabled invoice claim platform for Mahadhan / Deepak Fertilisers.
+Spec: [prd/invoice-rewards-concept-note.md](prd/invoice-rewards-concept-note.md).
 
-This project is a Python application (FastAPI, SQLAlchemy, SQLite, Jinja).
+FastAPI + SQLAlchemy + SQLite on the backend; server-rendered Jinja pages with plain
+JavaScript on the frontend.
 
-## What works now
+## Layout
 
-- Farmer claim page at `/claim` (WhatsApp or influencer `ref`)
-- Mobile OTP (dev code `123456`) with SMS provider hook
-- Invoice upload + OCR (Gemini when `GEMINI_API_KEY` is set; stub otherwise)
-- Fraud signals: bad PIN, tiny file, rapid resubmits, high amount
-- Mock Mahadhan point credit with transaction id
-- WhatsApp outbox (welcome + credit confirmation logged)
-- Admin login (`mahadhan-admin`) with protected dashboard / review
-- Influencer leaderboard
-- WhatsApp webhook stub at `/api/whatsapp/webhook`
+```
+backend/
+  app/
+    main.py          app factory: lifespan, error mapping, routers, static files
+    api/             HTTP layer only: validate → call service → typed response
+      deps.py        injected settings, DB session, clients, admin guards
+      routers/       health, pages, otp, claims, admin, uploads, whatsapp
+    services/        business logic (claims pipeline, validation, fraud, review, …)
+    clients/         external services with timeouts/retries (Gemini, SMS, Mahadhan)
+    prompts/         OCR prompt builders
+    schemas/         Pydantic request/response and OCR models
+    models/          SQLAlchemy ORM entities
+    core/            settings, database, errors, security, templating, clock
+    seed.py          schema + reference data (influencers, products)
+  tests/             regression tests (stdlib unittest, in-process)
+  scripts/           smoke_test.py against a running server
+  run.py             dev server
+  requirements.txt
+  .env.example
+frontend/
+  templates/         Jinja pages
+  static/            CSS and JS
+```
 
 ## Quick start
 
 ```bash
 python -m venv .venv
 .venv\Scripts\activate
-pip install -r requirements.txt
+pip install -r backend/requirements.txt
+cd backend
 copy .env.example .env
-python -m app.seed
 python run.py
 ```
 
-Open:
+Open http://localhost:8000, `/claim?source=whatsapp`, `/claim?ref=INF001`, and
+`/admin/login` (dev password `mahadhan-admin`).
 
-- http://localhost:8000
-- http://localhost:8000/claim?source=whatsapp
-- http://localhost:8000/claim?ref=INF001
-- http://localhost:8000/admin/login (password: `mahadhan-admin`)
+## Checks
 
-## Demo tips
+```bash
+cd backend
+python -m unittest discover -s tests -v   # in-process, throwaway DB
+python scripts/smoke_test.py              # needs `python run.py` running
+```
 
-1. Upload any image/PDF. In local dev, OTP `123456` is issued automatically on submit.
-2. Name a file with `blurry` or `review` to force manual review (stub mode).
-3. Name a file with `reject` or `invalid` to force rejection (stub mode).
-4. Submit the same invoice number twice to see duplicate blocking (same file name + size produces the same stub invoice number).
-5. Add `GEMINI_API_KEY` to `.env` and restart to read real invoice photos. Admin detail shows `OCR gemini` or `OCR stub`.
+## API (all JSON under `/api/v1`)
 
-## Spec
+| Method | Path | Notes |
+|---|---|---|
+| POST | `/otp/send`, `/otp/verify` | send / check a mobile OTP |
+| POST | `/claims` | multipart claim; returns status, points, transaction id |
+| POST | `/admin/login`, `/admin/logout` | admin session cookie |
+| POST | `/admin/submissions/{id}/review` | approve or reject a review or credit-failed case |
+| GET | `/uploads/{name}` | invoice file, admin only |
+| GET/POST | `/whatsapp/webhook` | Meta verification and "Hi" → claim link |
+| GET | `/health` | liveness (no `/api/v1` prefix) |
 
-See `prd/invoice-rewards-concept-note.md`.
+## How a claim is decided
+
+1. Mobile verified by OTP (in dev mode the fixed code is applied automatically).
+2. Invoice stored under a random name; read by Gemini, or by the stub without a key.
+3. No eligible product, or a duplicate invoice number → **REJECTED**.
+4. Any hard fraud signal (bad PIN, zero amount) → **REJECTED**.
+5. Low OCR confidence **or any review signal** (small file, unusual PIN region,
+   rapid resubmits, high amount, line totals ≠ invoice total) → **MANUAL_REVIEW**.
+6. Otherwise **APPROVED** → credited → **CREDITED**, or **CREDIT_FAILED** if the
+   Mahadhan API fails (an admin can retry).
+
+## Demo tips (stub OCR)
+
+- File name containing `blurry` or `review` → manual review.
+- File name containing `reject` or `invalid` → rejected (no eligible product).
+- Same file name and size twice → duplicate rejected.
+- Set `GEMINI_API_KEY` in `backend/.env` to read real invoices; the case page shows
+  `OCR gemini`, `OCR stub` or `OCR fallback`.
+
+## Production guard
+
+With `APP_ENV=production` the app refuses to start unless `ADMIN_PASSWORD` and
+`ADMIN_SESSION_SECRET` are changed and long enough, `OTP_DEV_MODE=false`,
+`MAHADHAN_API_MOCK=false`, and `WHATSAPP_APP_SECRET` is set.

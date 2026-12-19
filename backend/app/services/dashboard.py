@@ -1,0 +1,225 @@
+"""
+Module: app.services.dashboard
+Purpose: Read-only figures for the admin dashboard (PRD §7-8).
+"""
+from __future__ import annotations
+
+from dataclasses import dataclass
+
+from sqlalchemy import distinct, func
+from sqlalchemy.orm import Session, joinedload
+
+from app.core.config import Settings
+from app.models import (
+    AuditEvent,
+    Influencer,
+    Invoice,
+    InvoiceLine,
+    LinkClick,
+    OutboundMessage,
+    Reward,
+    RewardStatus,
+    Submission,
+    SubmissionStatus,
+)
+
+RECENT_SUBMISSIONS = 50
+RECENT_MESSAGES = 20
+TOP_PIN_CODES = 8
+
+
+@dataclass(frozen=True)
+class LeaderboardRow:
+    referral_id: str
+    name: str
+    opens: int
+    submissions: int
+    credited: int
+    unique_farmers: int
+    invoice_value: float
+    points: int
+
+
+@dataclass(frozen=True)
+class DashboardData:
+    status_counts: dict[str, int]
+    total: int
+    unique_farmers: int
+    repeat_farmers: int
+    top_pin_codes: list[tuple[str, int]]
+    credited_invoice_value: float
+    product_mix: list[tuple[str, float, float]]  # sku, quantity, value
+    points_by_reward_status: dict[str, int]
+    duplicates: int
+    low_confidence: int
+    fraud_flagged: int
+    leaderboard: list[LeaderboardRow]
+    submissions: list[Submission]
+    outbound: list[OutboundMessage]
+
+
+def _farmer_figures(db: Session) -> tuple[int, int, list[tuple[str, int]]]:
+    per_mobile = (
+        db.query(Submission.mobile, func.count(Submission.id).label("n"))
+        .group_by(Submission.mobile)
+        .subquery()
+    )
+    unique = db.query(func.count()).select_from(per_mobile).scalar() or 0
+    repeat = db.query(func.count()).select_from(per_mobile).filter(per_mobile.c.n > 1).scalar() or 0
+    pins = (
+        db.query(Submission.pin_code, func.count(distinct(Submission.mobile)))
+        .group_by(Submission.pin_code)
+        .order_by(func.count(distinct(Submission.mobile)).desc())
+        .limit(TOP_PIN_CODES)
+        .all()
+    )
+    return unique, repeat, [(pin, count) for pin, count in pins]
+
+
+def _purchase_figures(db: Session) -> tuple[float, list[tuple[str, float, float]]]:
+    credited = Submission.status == SubmissionStatus.CREDITED
+    value = (
+        db.query(func.coalesce(func.sum(Invoice.amount), 0)).join(Submission).filter(credited).scalar()
+    )
+    mix = (
+        db.query(
+            InvoiceLine.matched_sku,
+            func.coalesce(func.sum(InvoiceLine.quantity), 0),
+            func.coalesce(func.sum(InvoiceLine.amount), 0),
+        )
+        .join(Invoice)
+        .join(Submission)
+        .filter(credited, InvoiceLine.eligible.is_(True))
+        .group_by(InvoiceLine.matched_sku)
+        .order_by(func.sum(InvoiceLine.amount).desc())
+        .all()
+    )
+    return float(value or 0), [(sku, float(qty), float(amount)) for sku, qty, amount in mix]
+
+
+def _exception_figures(db: Session, settings: Settings) -> tuple[int, int, int]:
+    duplicates = db.query(func.count(Invoice.id)).filter(Invoice.duplicate_of_id.isnot(None)).scalar()
+    low_confidence = (
+        db.query(func.count(Invoice.id))
+        .filter(Invoice.confidence < settings.ai_confidence_threshold)
+        .scalar()
+    )
+    flagged = (
+        db.query(func.count(distinct(AuditEvent.submission_id)))
+        .filter(AuditEvent.action == "FRAUD_SIGNALS")
+        .scalar()
+    )
+    return duplicates or 0, low_confidence or 0, flagged or 0
+
+
+def _leaderboard(db: Session) -> list[LeaderboardRow]:
+    opens = dict(
+        db.query(LinkClick.influencer_id, func.count(LinkClick.id))
+        .filter(LinkClick.influencer_id.isnot(None))
+        .group_by(LinkClick.influencer_id)
+        .all()
+    )
+    submitted = {
+        row[0]: row[1:]
+        for row in db.query(
+            Submission.influencer_id,
+            func.count(Submission.id),
+            func.count(distinct(Submission.mobile)),
+        )
+        .filter(Submission.influencer_id.isnot(None))
+        .group_by(Submission.influencer_id)
+        .all()
+    }
+    credited = {
+        row[0]: row[1:]
+        for row in db.query(
+            Submission.influencer_id,
+            func.count(Submission.id),
+            func.coalesce(func.sum(Submission.points_calculated), 0),
+            func.coalesce(func.sum(Invoice.amount), 0),
+        )
+        .outerjoin(Invoice)
+        .filter(
+            Submission.influencer_id.isnot(None),
+            Submission.status == SubmissionStatus.CREDITED,
+        )
+        .group_by(Submission.influencer_id)
+        .all()
+    }
+    rows = []
+    for influencer in db.query(Influencer).filter(Influencer.active.is_(True)).all():
+        count, farmers = submitted.get(influencer.id, (0, 0))
+        approved, points, value = credited.get(influencer.id, (0, 0, 0))
+        rows.append(
+            LeaderboardRow(
+                referral_id=influencer.referral_id,
+                name=influencer.name,
+                opens=opens.get(influencer.id, 0),
+                submissions=count,
+                credited=approved,
+                unique_farmers=farmers,
+                invoice_value=float(value),
+                points=int(points),
+            )
+        )
+    rows.sort(key=lambda row: (-row.points, -row.credited, -row.submissions, row.referral_id))
+    return rows
+
+
+def build_dashboard(db: Session, settings: Settings) -> DashboardData:
+    status_counts = dict(
+        db.query(Submission.status, func.count(Submission.id)).group_by(Submission.status).all()
+    )
+    points_by_status = {
+        status: int(points)
+        for status, points in db.query(Reward.status, func.coalesce(func.sum(Reward.points), 0))
+        .group_by(Reward.status)
+        .all()
+    }
+    unique, repeat, pins = _farmer_figures(db)
+    value, mix = _purchase_figures(db)
+    duplicates, low_confidence, flagged = _exception_figures(db, settings)
+    submissions = (
+        db.query(Submission)
+        .options(joinedload(Submission.invoice), joinedload(Submission.reward))
+        .order_by(Submission.created_at.desc())
+        .limit(RECENT_SUBMISSIONS)
+        .all()
+    )
+    outbound = (
+        db.query(OutboundMessage).order_by(OutboundMessage.created_at.desc()).limit(RECENT_MESSAGES).all()
+    )
+    return DashboardData(
+        status_counts=status_counts,
+        total=sum(status_counts.values()),
+        unique_farmers=unique,
+        repeat_farmers=repeat,
+        top_pin_codes=pins,
+        credited_invoice_value=value,
+        product_mix=mix,
+        points_by_reward_status={s.value: points_by_status.get(s.value, 0) for s in RewardStatus},
+        duplicates=duplicates,
+        low_confidence=low_confidence,
+        fraud_flagged=flagged,
+        leaderboard=_leaderboard(db),
+        submissions=submissions,
+        outbound=outbound,
+    )
+
+
+def load_case(db: Session, submission_id: str) -> tuple[Submission, list[AuditEvent]] | None:
+    submission = (
+        db.query(Submission)
+        .options(
+            joinedload(Submission.invoice).joinedload(Invoice.lines),
+            joinedload(Submission.reward),
+            joinedload(Submission.influencer),
+            joinedload(Submission.audit_events),
+        )
+        .filter(Submission.id == submission_id)
+        .first()
+    )
+    if submission is None:
+        return None
+    events = sorted(submission.audit_events, key=lambda event: event.created_at)
+    return submission, events

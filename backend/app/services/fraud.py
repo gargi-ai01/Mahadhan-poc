@@ -1,105 +1,82 @@
+"""
+Module: app.services.fraud
+Purpose: Fraud signals, and the single place that turns confidence plus signals
+into a submission decision.
+"""
+from __future__ import annotations
+
 import re
+from dataclasses import dataclass
 from datetime import timedelta
-from typing import Literal, TypedDict
+from typing import Literal
 
 from sqlalchemy.orm import Session
 
-from app.models import Submission, utcnow
+from app.core.clock import utcnow
+from app.models import Submission, SubmissionStatus
 
 Severity = Literal["reject", "review"]
 
+RAPID_WINDOW_MINUTES = 15
+RAPID_MAX_SUBMISSIONS = 3
+MIN_FILE_BYTES = 800
+HIGH_AMOUNT_INR = 250_000
 
-class FraudSignal(TypedDict):
+# First two digits of PIN codes in the regions the programme operates in.
+VALID_PIN_PREFIXES = frozenset(
+    {"12", "13", "40", "41", "42", "43", "44", "56", "57", "58", "59", "60"}
+    | {str(prefix) for prefix in range(70, 86)}
+)
+
+
+@dataclass(frozen=True)
+class FraudSignal:
     code: str
     severity: Severity
     message: str
 
 
-VALID_PIN_PREFIXES = {
-    "40",
-    "41",
-    "42",
-    "43",
-    "44",
-    "13",
-    "12",
-    "56",
-    "57",
-    "58",
-    "59",
-    "60",
-    "70",
-    "71",
-    "72",
-    "73",
-    "74",
-    "75",
-    "76",
-    "77",
-    "78",
-    "79",
-    "80",
-    "81",
-    "82",
-    "83",
-    "84",
-    "85",
-}
+@dataclass(frozen=True)
+class Decision:
+    status: SubmissionStatus
+    reason: str | None = None
 
 
 def validate_pin_code(pin_code: str) -> FraudSignal | None:
     if not re.fullmatch(r"\d{6}", pin_code):
-        return {
-            "code": "PIN_FORMAT",
-            "severity": "reject",
-            "message": "PIN code must be exactly 6 digits.",
-        }
+        return FraudSignal("PIN_FORMAT", "reject", "PIN code must be exactly 6 digits.")
     if re.fullmatch(r"(\d)\1{5}", pin_code):
-        return {
-            "code": "PIN_REPEATED",
-            "severity": "reject",
-            "message": "PIN code looks invalid.",
-        }
-    prefix = pin_code[:2]
-    if prefix not in VALID_PIN_PREFIXES:
-        return {
-            "code": "PIN_UNKNOWN_REGION",
-            "severity": "review",
-            "message": "PIN code is outside the usual operating regions.",
-        }
+        return FraudSignal("PIN_REPEATED", "reject", "PIN code looks invalid.")
+    if pin_code[:2] not in VALID_PIN_PREFIXES:
+        return FraudSignal(
+            "PIN_UNKNOWN_REGION", "review", "PIN code is outside the usual operating regions."
+        )
     return None
 
 
 def detect_rapid_resubmits(db: Session, mobile: str) -> FraudSignal | None:
-    since = utcnow() - timedelta(minutes=15)
+    since = utcnow() - timedelta(minutes=RAPID_WINDOW_MINUTES)
     recent = (
         db.query(Submission)
         .filter(Submission.mobile == mobile, Submission.created_at > since)
         .count()
     )
-    if recent >= 3:
-        return {
-            "code": "RAPID_RESUBMIT",
-            "severity": "review",
-            "message": "Multiple invoices submitted from this mobile in the last 15 minutes.",
-        }
+    # The submission being processed is already saved, so it counts itself.
+    if recent >= RAPID_MAX_SUBMISSIONS:
+        return FraudSignal(
+            "RAPID_RESUBMIT",
+            "review",
+            f"{recent} invoices from this mobile in the last {RAPID_WINDOW_MINUTES} minutes.",
+        )
     return None
 
 
-def detect_suspicious_file(*, file_name: str, file_size: int) -> FraudSignal | None:
-    del file_name
-    if file_size < 800:
-        return {
-            "code": "FILE_TOO_SMALL",
-            "severity": "review",
-            "message": "Uploaded file is unusually small for an invoice photo.",
-        }
-    if file_size > 12 * 1024 * 1024:
-        return {
-            "code": "FILE_TOO_LARGE",
-            "severity": "reject",
-            "message": "Uploaded file is larger than 12 MB.",
-        }
+def detect_suspicious_file(*, file_size: int) -> FraudSignal | None:
+    # Oversized files never get here: the claims router rejects them with 413.
+    if file_size < MIN_FILE_BYTES:
+        return FraudSignal(
+            "FILE_TOO_SMALL", "review", "Uploaded file is unusually small for an invoice photo."
+        )
     return None
 
 
@@ -107,27 +84,24 @@ def detect_amount_anomaly(amount: float | None) -> FraudSignal | None:
     if amount is None:
         return None
     if amount <= 0:
-        return {
-            "code": "AMOUNT_ZERO",
-            "severity": "reject",
-            "message": "Invoice amount must be greater than zero.",
-        }
-    if amount > 250000:
-        return {
-            "code": "AMOUNT_HIGH",
-            "severity": "review",
-            "message": "Invoice amount is unusually high.",
-        }
+        return FraudSignal("AMOUNT_ZERO", "reject", "Invoice amount must be greater than zero.")
+    if amount > HIGH_AMOUNT_INR:
+        return FraudSignal("AMOUNT_HIGH", "review", "Invoice amount is unusually high.")
     return None
 
 
-def apply_hard_rejects(
-    current: dict,
-    signals: list[FraudSignal],
-) -> dict:
-    if current["status"] == "REJECTED":
-        return current
-    hard = next((signal for signal in signals if signal["severity"] == "reject"), None)
+def decide(*, confidence: float, threshold: float, signals: list[FraudSignal]) -> Decision:
+    """Reject on any hard signal; otherwise hold for review on low confidence or
+    any review signal; otherwise approve. Points are never auto-credited while a
+    review signal is open (BR16)."""
+    hard = next((signal for signal in signals if signal.severity == "reject"), None)
     if hard:
-        return {"status": "REJECTED", "rejectionReason": hard["message"]}
-    return current
+        return Decision(SubmissionStatus.REJECTED, hard.message)
+
+    reasons: list[str] = []
+    if confidence < threshold:
+        reasons.append(f"AI confidence is below the approval threshold ({threshold}).")
+    reasons.extend(signal.message for signal in signals if signal.severity == "review")
+    if reasons:
+        return Decision(SubmissionStatus.MANUAL_REVIEW, " ".join(reasons))
+    return Decision(SubmissionStatus.APPROVED)

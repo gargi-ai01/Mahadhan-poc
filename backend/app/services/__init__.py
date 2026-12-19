@@ -1,1 +1,1 @@
-"""Application services."""
+"""Business logic. Routers call these; these call models and clients."""

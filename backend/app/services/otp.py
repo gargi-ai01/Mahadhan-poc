@@ -1,134 +1,123 @@
+"""
+Module: app.services.otp
+Purpose: Issue and verify mobile OTPs with send limits and wrong-attempt limits.
+"""
+from __future__ import annotations
+
+import hmac
+import logging
 import re
-from datetime import datetime, timedelta, timezone
-from typing import Any
+import secrets
+from dataclasses import dataclass
+from datetime import datetime, timedelta
 
 from sqlalchemy.orm import Session
 
-from app.config import get_settings
-from app.models import OtpChallenge, utcnow
-from app.services.sms import send_otp_sms
+from app.clients.sms import SmsClient
+from app.core.clock import utcnow
+from app.core.config import Settings
+from app.core.errors import InputError, RateLimitError
+from app.core.privacy import is_valid_indian_mobile, mask_mobile, normalize_mobile
+from app.models import OtpChallenge
 
-_INDIAN_MOBILE = re.compile(r"^[6-9]\d{9}$")
+logger = logging.getLogger(__name__)
+
+DEV_OTP_CODE = "123456"
+SEND_WINDOW_MINUTES = 10
+# How long a verified OTP keeps authorising claims from that mobile.
+VERIFIED_GRACE_MINUTES = 15
 
 
-def normalize_mobile(mobile: str) -> str:
-    return re.sub(r"\D", "", mobile)[-10:]
+@dataclass(frozen=True)
+class IssuedOtp:
+    mobile: str
+    expires_at: datetime
+    debug_code: str | None
 
 
-def is_valid_indian_mobile(mobile: str) -> bool:
-    return bool(_INDIAN_MOBILE.match(normalize_mobile(mobile)))
-
-
-async def issue_otp(db: Session, mobile_raw: str) -> dict[str, Any]:
+def _require_mobile(mobile_raw: str) -> str:
     mobile = normalize_mobile(mobile_raw)
     if not is_valid_indian_mobile(mobile):
-        raise ValueError("Enter a valid 10-digit mobile number.")
+        raise InputError("Enter a valid 10-digit mobile number.")
+    return mobile
 
-    since = utcnow() - timedelta(minutes=10)
-    recent_count = (
+
+def issue_otp(db: Session, mobile_raw: str, *, settings: Settings, sms: SmsClient) -> IssuedOtp:
+    mobile = _require_mobile(mobile_raw)
+    since = utcnow() - timedelta(minutes=SEND_WINDOW_MINUTES)
+    recent = (
         db.query(OtpChallenge)
         .filter(OtpChallenge.mobile == mobile, OtpChallenge.created_at > since)
         .count()
     )
-    if recent_count >= 5:
-        raise ValueError("Too many OTP requests. Wait a few minutes and try again.")
+    if recent >= settings.otp_max_sends_per_window:
+        raise RateLimitError("Too many OTP requests. Wait a few minutes and try again.")
 
-    settings = get_settings()
-    if settings.otp_dev_mode:
-        code = "123456"
-    else:
-        import random
-
-        code = str(random.randint(100000, 999999))
-
-    expires_at = utcnow() + timedelta(minutes=10)
+    code = DEV_OTP_CODE if settings.otp_dev_mode else f"{secrets.randbelow(1_000_000):06d}"
+    expires_at = utcnow() + timedelta(minutes=settings.otp_ttl_minutes)
     db.add(OtpChallenge(mobile=mobile, code=code, expires_at=expires_at))
     db.commit()
 
-    sms = await send_otp_sms(mobile=mobile, code=code)
-    if not sms.get("ok"):
-        raise ValueError(sms.get("error") or "Could not send OTP SMS.")
-
-    result: dict[str, Any] = {
-        "mobile": mobile,
-        "expiresAt": expires_at.replace(tzinfo=timezone.utc).isoformat(),
-        "provider": sms.get("provider"),
-    }
-    if settings.otp_dev_mode:
-        result["debugCode"] = code
-    return result
+    sms.send_otp(mobile=mobile, code=code)
+    logger.info("OTP issued to %s", mask_mobile(mobile))
+    return IssuedOtp(
+        mobile=mobile,
+        expires_at=expires_at,
+        debug_code=code if settings.otp_dev_mode else None,
+    )
 
 
-def verify_otp(db: Session, mobile_raw: str, code: str) -> dict[str, Any]:
-    mobile = normalize_mobile(mobile_raw)
-    normalized_code = re.sub(r"\s+", "", code).strip()
-
+def verify_otp(db: Session, mobile_raw: str, code: str, *, settings: Settings) -> str:
+    """Verify the latest challenge for this mobile and return the normalised mobile.
+    A challenge is burnt after too many wrong codes, so it cannot be brute-forced."""
+    mobile = _require_mobile(mobile_raw)
     latest = (
         db.query(OtpChallenge)
         .filter(OtpChallenge.mobile == mobile)
         .order_by(OtpChallenge.created_at.desc())
         .first()
     )
-
-    if not latest:
-        return {
-            "ok": False,
-            "mobile": mobile,
-            "message": "Send OTP first, then enter the code.",
-        }
-
+    if latest is None:
+        raise InputError("Send an OTP first, then enter the code.")
     if latest.expires_at <= utcnow():
-        return {
-            "ok": False,
-            "mobile": mobile,
-            "message": "OTP expired. Click Send OTP again.",
-        }
+        raise InputError("OTP expired. Send a new OTP.")
+    if latest.failed_attempts >= settings.otp_max_wrong_attempts:
+        raise RateLimitError("Too many wrong codes. Send a new OTP.")
 
-    if latest.code != normalized_code:
-        settings = get_settings()
-        return {
-            "ok": False,
-            "mobile": mobile,
-            "message": (
-                "Wrong OTP. In local dev use 123456."
-                if settings.otp_dev_mode
-                else "Invalid OTP."
-            ),
-        }
+    submitted = re.sub(r"\s+", "", code)
+    if not hmac.compare_digest(latest.code.encode(), submitted.encode()):
+        latest.failed_attempts += 1
+        db.commit()
+        logger.info(
+            "Wrong OTP for %s (attempt %d)", mask_mobile(mobile), latest.failed_attempts
+        )
+        if latest.failed_attempts >= settings.otp_max_wrong_attempts:
+            raise RateLimitError("Too many wrong codes. Send a new OTP.")
+        hint = f" In local dev use {DEV_OTP_CODE}." if settings.otp_dev_mode else ""
+        raise InputError(f"Wrong OTP.{hint}")
 
     if not latest.verified:
         latest.verified = True
         db.commit()
+    return mobile
 
-    return {"ok": True, "mobile": mobile, "message": "Mobile verified."}
 
-
-def assert_mobile_verified(
-    db: Session, mobile_raw: str, code: str | None = None
-) -> dict[str, Any]:
-    mobile = normalize_mobile(mobile_raw)
-
+def require_verified_mobile(
+    db: Session, mobile_raw: str, code: str | None, *, settings: Settings
+) -> str:
+    """Accept either a correct code now, or a recent successful verification."""
     if code:
-        by_code = verify_otp(db, mobile, code)
-        if by_code["ok"]:
-            return by_code
-
+        return verify_otp(db, mobile_raw, code, settings=settings)
+    mobile = _require_mobile(mobile_raw)
     recent = (
         db.query(OtpChallenge)
         .filter(
             OtpChallenge.mobile == mobile,
             OtpChallenge.verified.is_(True),
-            OtpChallenge.created_at > utcnow() - timedelta(minutes=15),
+            OtpChallenge.created_at > utcnow() - timedelta(minutes=VERIFIED_GRACE_MINUTES),
         )
-        .order_by(OtpChallenge.created_at.desc())
         .first()
     )
-
-    if not recent:
-        return {
-            "ok": False,
-            "mobile": mobile,
-            "message": "Verify your mobile with a valid OTP before submitting.",
-        }
-
-    return {"ok": True, "mobile": mobile, "message": "Mobile verified."}
+    if recent is None:
+        raise InputError("Verify your mobile with the OTP before submitting.")
+    return mobile

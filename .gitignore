@@ -25,8 +25,8 @@ node_modules/
 *.db-shm
 
 # Farmer invoice uploads
-uploads/*
-!uploads/.gitkeep
+backend/uploads/*
+!backend/uploads/.gitkeep
 
 # Logs and debug
 logs/

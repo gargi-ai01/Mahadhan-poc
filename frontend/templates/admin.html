@@ -18,22 +18,58 @@
     </div>
   </div>
 
-  <section class="stat-cards">
+  <section class="stat-cards" aria-label="Pipeline">
     <div class="card card-pad">
       <p class="stat-label">Total</p>
-      <p class="stat-value">{{ total }}</p>
+      <p class="stat-value">{{ d.total }}</p>
     </div>
     <div class="card card-pad">
       <p class="stat-label">Credited</p>
-      <p class="stat-value">{{ credited }}</p>
+      <p class="stat-value">{{ d.status_counts.get("CREDITED", 0) }}</p>
     </div>
     <div class="card card-pad">
       <p class="stat-label">Manual review</p>
-      <p class="stat-value">{{ manual_review }}</p>
+      <p class="stat-value">{{ d.status_counts.get("MANUAL_REVIEW", 0) }}</p>
     </div>
     <div class="card card-pad">
       <p class="stat-label">Rejected</p>
-      <p class="stat-value">{{ rejected }}</p>
+      <p class="stat-value">{{ d.status_counts.get("REJECTED", 0) }}</p>
+    </div>
+    <div class="card card-pad">
+      <p class="stat-label">Credit failed</p>
+      <p class="stat-value">{{ d.status_counts.get("CREDIT_FAILED", 0) }}</p>
+    </div>
+  </section>
+
+  <section class="section">
+    <h2>Farmers, purchases and rewards</h2>
+    <div class="stat-cards">
+      <div class="card card-pad">
+        <p class="stat-label">Unique farmers</p>
+        <p class="stat-value">{{ d.unique_farmers }}</p>
+        <p class="cell-sub">{{ d.repeat_farmers }} repeat</p>
+      </div>
+      <div class="card card-pad">
+        <p class="stat-label">Credited invoice value</p>
+        <p class="stat-value">{{ d.credited_invoice_value | inr }}</p>
+      </div>
+      <div class="card card-pad">
+        <p class="stat-label">Points credited</p>
+        <p class="stat-value">{{ d.points_by_reward_status["CREDITED"] }}</p>
+        <p class="cell-sub">
+          {{ d.points_by_reward_status["PENDING"] }} pending ·
+          {{ d.points_by_reward_status["FAILED"] }} failed ·
+          {{ d.points_by_reward_status["BLOCKED"] }} blocked
+        </p>
+      </div>
+      <div class="card card-pad">
+        <p class="stat-label">Exceptions</p>
+        <p class="stat-value">{{ d.duplicates + d.low_confidence + d.fraud_flagged }}</p>
+        <p class="cell-sub">
+          {{ d.duplicates }} duplicate · {{ d.low_confidence }} low confidence ·
+          {{ d.fraud_flagged }} flagged
+        </p>
+      </div>
     </div>
   </section>
 
@@ -43,23 +79,16 @@
       <table>
         <thead>
           <tr>
-            <th>Farmer</th>
-            <th>Channel</th>
-            <th>Invoice</th>
-            <th>Points</th>
-            <th>Status</th>
-            <th></th>
+            <th scope="col">Farmer</th>
+            <th scope="col">Channel</th>
+            <th scope="col">Invoice</th>
+            <th scope="col">Points</th>
+            <th scope="col">Status</th>
+            <th scope="col"><span class="sr-only">Open</span></th>
           </tr>
         </thead>
         <tbody>
-          {% if not submissions %}
-          <tr>
-            <td class="muted" colspan="6">
-              No submissions yet. Open the claim page and upload a test invoice.
-            </td>
-          </tr>
-          {% else %}
-          {% for item in submissions %}
+          {% for item in d.submissions %}
           <tr>
             <td>
               <div style="font-weight: 500;">{{ item.farmer_name }}</div>
@@ -75,11 +104,114 @@
               <span class="{{ item.status | status_badge }}">{{ item.status | status_label }}</span>
             </td>
             <td style="text-align: right;">
-              <a class="open-link" href="/admin/submissions/{{ item.id }}">Open</a>
+              <a class="open-link" href="/admin/submissions/{{ item.id }}">
+                Open<span class="sr-only"> case for {{ item.farmer_name }}</span>
+              </a>
+            </td>
+          </tr>
+          {% else %}
+          <tr>
+            <td class="muted" colspan="6">
+              No submissions yet. Open the claim page and upload a test invoice.
             </td>
           </tr>
           {% endfor %}
-          {% endif %}
+        </tbody>
+      </table>
+    </div>
+  </section>
+
+  <section class="section">
+    <h2>Product mix (credited)</h2>
+    <div class="card table-wrap">
+      <table>
+        <thead>
+          <tr>
+            <th scope="col">Product</th>
+            <th scope="col">Quantity</th>
+            <th scope="col">Value</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for sku, quantity, value in d.product_mix %}
+          <tr>
+            <td>{{ sku }}</td>
+            <td>{{ "%g"|format(quantity) }}</td>
+            <td>{{ value | inr }}</td>
+          </tr>
+          {% else %}
+          <tr><td class="muted" colspan="3">No credited purchases yet.</td></tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </section>
+
+  <section class="section">
+    <h2>PIN-code spread</h2>
+    <div class="card table-wrap">
+      <table>
+        <thead>
+          <tr>
+            <th scope="col">PIN code</th>
+            <th scope="col">Farmers</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for pin, farmers in d.top_pin_codes %}
+          <tr>
+            <td>{{ pin }}</td>
+            <td>{{ farmers }}</td>
+          </tr>
+          {% else %}
+          <tr><td class="muted" colspan="2">No submissions yet.</td></tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </section>
+
+  <section class="section">
+    <h2>Influencer leaderboard</h2>
+    <p class="muted" style="margin-top: 0.25rem; font-size: 0.875rem;">
+      Ranked by points credited.
+    </p>
+    <div class="card table-wrap">
+      <table>
+        <thead>
+          <tr>
+            <th scope="col">Influencer</th>
+            <th scope="col">Link</th>
+            <th scope="col">Opens</th>
+            <th scope="col">Submissions</th>
+            <th scope="col">Farmers</th>
+            <th scope="col">Credited</th>
+            <th scope="col">Invoice value</th>
+            <th scope="col">Points</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for row in d.leaderboard %}
+          <tr>
+            <td>
+              <div style="font-weight: 500;">{{ row.name }}</div>
+              <div class="cell-sub">{{ row.referral_id }}</div>
+            </td>
+            <td>
+              <a class="accent-link" href="/claim?ref={{ row.referral_id }}">
+                /claim?ref={{ row.referral_id }}
+              </a>
+            </td>
+            <td>{{ row.opens }}</td>
+            <td>{{ row.submissions }}</td>
+            <td>{{ row.unique_farmers }}</td>
+            <td>{{ row.credited }}</td>
+            <td>{{ row.invoice_value | inr }}</td>
+            <td>{{ row.points }}</td>
+          </tr>
+          {% else %}
+          <tr><td class="muted" colspan="8">No active influencers.</td></tr>
+          {% endfor %}
         </tbody>
       </table>
     </div>
@@ -95,63 +227,22 @@
       <table>
         <thead>
           <tr>
-            <th>To</th>
-            <th>Template</th>
-            <th>Status</th>
-            <th>When</th>
+            <th scope="col">To</th>
+            <th scope="col">Template</th>
+            <th scope="col">Status</th>
+            <th scope="col">When</th>
           </tr>
         </thead>
         <tbody>
-          {% if not outbound %}
-          <tr>
-            <td class="muted" colspan="4">No outbound messages yet.</td>
-          </tr>
-          {% else %}
-          {% for msg in outbound %}
+          {% for msg in d.outbound %}
           <tr>
             <td>{{ msg.to_mobile }}</td>
             <td>{{ msg.template_key }}</td>
             <td><span class="badge badge-neutral">{{ msg.status }}</span></td>
             <td>{{ msg.created_at | dt }}</td>
           </tr>
-          {% endfor %}
-          {% endif %}
-        </tbody>
-      </table>
-    </div>
-  </section>
-
-  <section class="section">
-    <h2>Influencer leaderboard</h2>
-    <div class="card table-wrap">
-      <table>
-        <thead>
-          <tr>
-            <th>Influencer</th>
-            <th>Link</th>
-            <th>Opens</th>
-            <th>Submissions</th>
-            <th>Credited</th>
-            <th>Points</th>
-          </tr>
-        </thead>
-        <tbody>
-          {% for row in leaderboard %}
-          <tr>
-            <td>
-              <div style="font-weight: 500;">{{ row.influencer.name }}</div>
-              <div class="cell-sub">{{ row.influencer.referral_id }}</div>
-            </td>
-            <td>
-              <a class="accent-link" href="/claim?ref={{ row.influencer.referral_id }}">
-                /claim?ref={{ row.influencer.referral_id }}
-              </a>
-            </td>
-            <td>{{ row.opens }}</td>
-            <td>{{ row.submissions }}</td>
-            <td>{{ row.credited }}</td>
-            <td>{{ row.points }}</td>
-          </tr>
+          {% else %}
+          <tr><td class="muted" colspan="4">No outbound messages yet.</td></tr>
           {% endfor %}
         </tbody>
       </table>

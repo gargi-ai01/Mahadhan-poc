@@ -1,24 +1,22 @@
+"""
+Module: app.seed
+Purpose: Create the schema and upsert reference data (influencers, products).
+Run directly with `python -m app.seed`.
+"""
+from __future__ import annotations
+
+import logging
+
 from sqlalchemy.orm import Session
 
-from app.db import Base, SessionLocal, engine
+from app.core.database import SessionLocal, create_schema
 from app.models import Influencer, Product
 
+logger = logging.getLogger(__name__)
+
 INFLUENCERS = [
-    {"referral_id": "INF001", "name": "Influencer A"},
-    {"referral_id": "INF002", "name": "Influencer B"},
-    {"referral_id": "INF003", "name": "Influencer C"},
-    {"referral_id": "INF004", "name": "Influencer D"},
-    {"referral_id": "INF005", "name": "Influencer E"},
-    {"referral_id": "INF006", "name": "Influencer F"},
-    {"referral_id": "INF007", "name": "Influencer G"},
-    {"referral_id": "INF008", "name": "Influencer H"},
-    {"referral_id": "INF009", "name": "Influencer I"},
-    {"referral_id": "INF010", "name": "Influencer J"},
-    {"referral_id": "INF011", "name": "Influencer K"},
-    {"referral_id": "INF012", "name": "Influencer L"},
-    {"referral_id": "INF013", "name": "Influencer M"},
-    {"referral_id": "INF014", "name": "Influencer N"},
-    {"referral_id": "INF015", "name": "Influencer O"},
+    {"referral_id": f"INF{index:03d}", "name": f"Influencer {letter}"}
+    for index, letter in enumerate("ABCDEFGHIJKLMNO", start=1)
 ]
 
 PRODUCTS = [
@@ -51,43 +49,32 @@ PRODUCTS = [
 
 def seed_database(db: Session) -> None:
     for item in INFLUENCERS:
-        existing = (
-            db.query(Influencer)
-            .filter(Influencer.referral_id == item["referral_id"])
-            .first()
-        )
-        if existing:
-            existing.name = item["name"]
-            existing.active = True
-        else:
+        influencer = db.query(Influencer).filter_by(referral_id=item["referral_id"]).first()
+        if influencer is None:
             db.add(Influencer(**item, active=True))
+        else:
+            influencer.name = item["name"]
+            influencer.active = True
 
     for item in PRODUCTS:
-        existing = db.query(Product).filter(Product.sku == item["sku"]).first()
-        if existing:
-            existing.name = item["name"]
-            existing.keywords = item["keywords"]
-            existing.points_per_unit = item["points_per_unit"]
-            existing.active = True
-        else:
+        product = db.query(Product).filter_by(sku=item["sku"]).first()
+        if product is None:
             db.add(Product(**item, active=True))
-
+        else:
+            product.name = item["name"]
+            product.keywords = item["keywords"]
+            product.points_per_unit = item["points_per_unit"]
+            product.active = True
     db.commit()
 
 
 def init_db() -> None:
-    Base.metadata.create_all(bind=engine)
-    db = SessionLocal()
-    try:
+    create_schema()
+    with SessionLocal() as db:
         seed_database(db)
-    finally:
-        db.close()
-
-
-def main() -> None:
-    init_db()
-    print("Database ready and seed data applied.")
 
 
 if __name__ == "__main__":
-    main()
+    logging.basicConfig(level=logging.INFO)
+    init_db()
+    logger.info("Database ready and seed data applied.")

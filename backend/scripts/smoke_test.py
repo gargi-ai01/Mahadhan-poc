@@ -1,25 +1,40 @@
-"""End-to-end smoke checks against a running local server."""
+"""
+End-to-end smoke checks against a running local server (`python run.py`).
+Each run uses fresh file names and mobile numbers, so it can be repeated on
+the same database. Usage, from the backend folder:
 
+    python scripts/smoke_test.py [admin-password]
+"""
 from __future__ import annotations
 
 import io
+import logging
+import secrets
 import sys
 
 import httpx
 
 BASE = "http://127.0.0.1:8000"
+RUN = secrets.token_hex(3)
+logger = logging.getLogger("smoke")
 
 
 def fail(message: str) -> None:
-    print(f"FAIL: {message}")
+    logger.error("FAIL: %s", message)
     sys.exit(1)
 
 
+def mobile(suffix: int) -> str:
+    return f"9{secrets.randbelow(10**7):07d}{suffix:02d}"
+
+
 def dummy_file(name: str, size: int = 1200) -> tuple[str, io.BytesIO, str]:
-    return name, io.BytesIO(b"x" * size), "image/jpeg"
+    stem, _, ext = name.rpartition(".")
+    return f"{stem}-{RUN}.{ext}", io.BytesIO(b"x" * size), "image/jpeg"
 
 
 def main() -> None:
+    password = sys.argv[1] if len(sys.argv) > 1 else "mahadhan-admin"
     client = httpx.Client(base_url=BASE, follow_redirects=False, timeout=20.0)
 
     home = client.get("/")
@@ -30,13 +45,14 @@ def main() -> None:
     if claim.status_code != 200 or "Influencer: Influencer A" not in claim.text:
         fail("claim page did not attribute influencer")
 
+    farmer_mobile = mobile(10)
     invoice = dummy_file("urea-invoice.jpg")
     credited = client.post(
-        "/api/claim",
+        "/api/v1/claims",
         data={
             "farmerName": "Ramesh Patil",
             "pinCode": "411001",
-            "mobile": "9876543210",
+            "mobile": farmer_mobile,
             "ref": "INF001",
             "typedReferral": "INF001",
         },
@@ -48,17 +64,17 @@ def main() -> None:
     submission = payload["submission"]
     if submission["status"] != "CREDITED" or not submission.get("transactionId"):
         fail(f"expected credited submission, got {submission}")
-    print("credited", submission["id"], submission["transactionId"], submission["invoiceNumber"])
+    logger.info("credited %s %s %s", submission["id"], submission["transactionId"], submission["invoiceNumber"])
 
     duplicate = client.post(
-        "/api/claim",
+        "/api/v1/claims",
         data={
             "farmerName": "Ramesh Patil",
             "pinCode": "411001",
-            "mobile": "9876543210",
+            "mobile": farmer_mobile,
             "ref": "INF001",
         },
-        files={"invoice": dummy_file("urea-invoice.jpg")},
+        files={"invoice": (invoice[0], io.BytesIO(b"x" * 1200), "image/jpeg")},
     )
     dup_payload = duplicate.json()
     if not dup_payload.get("ok") or dup_payload["submission"]["status"] != "REJECTED":
@@ -67,11 +83,11 @@ def main() -> None:
         fail("duplicate reason missing")
 
     rejected = client.post(
-        "/api/claim",
+        "/api/v1/claims",
         data={
             "farmerName": "Sita Devi",
             "pinCode": "411002",
-            "mobile": "9876543211",
+            "mobile": mobile(11),
         },
         files={"invoice": dummy_file("reject-invoice.jpg")},
     )
@@ -80,11 +96,11 @@ def main() -> None:
         fail(f"reject stub failed: {rejected.text}")
 
     review = client.post(
-        "/api/claim",
+        "/api/v1/claims",
         data={
             "farmerName": "Anita More",
             "pinCode": "411003",
-            "mobile": "9876543212",
+            "mobile": mobile(12),
             "source": "whatsapp",
         },
         files={"invoice": dummy_file("blurry-invoice.jpg")},
@@ -98,7 +114,7 @@ def main() -> None:
     if admin_unauth.status_code not in {302, 303}:
         fail(f"admin should redirect when logged out, got {admin_unauth.status_code}")
 
-    login = client.post("/api/admin/login", json={"password": "mahadhan-admin"})
+    login = client.post("/api/v1/admin/login", json={"password": password})
     if login.status_code != 200 or not login.json().get("ok"):
         fail(f"admin login failed: {login.text}")
 
@@ -113,14 +129,14 @@ def main() -> None:
         fail("review detail page missing")
 
     approved = client.post(
-        f"/api/admin/submissions/{review_id}/review",
+        f"/api/v1/admin/submissions/{review_id}/review",
         json={"decision": "approve", "note": "Looks genuine"},
     )
     if approved.status_code != 200 or approved.json()["submission"]["status"] != "CREDITED":
         fail(f"admin approve failed: {approved.text}")
 
     webhook_verify = client.get(
-        "/api/whatsapp/webhook",
+        "/api/v1/whatsapp/webhook",
         params={
             "hub.mode": "subscribe",
             "hub.verify_token": "mahadhan-dev-verify",
@@ -131,7 +147,7 @@ def main() -> None:
         fail("whatsapp verify failed")
 
     webhook = client.post(
-        "/api/whatsapp/webhook",
+        "/api/v1/whatsapp/webhook",
         json={
             "entry": [
                 {
@@ -154,8 +170,14 @@ def main() -> None:
     if "source=whatsapp" not in webhook_payload["replies"][0]["link"]:
         fail("whatsapp claim link missing source")
 
-    print("PASS")
+    health = client.get("/health")
+    if health.status_code != 200:
+        fail("health check failed")
+
+    logger.info("PASS")
 
 
 if __name__ == "__main__":
+    logging.basicConfig(level=logging.INFO, format="%(message)s")
+    logging.getLogger("httpx").setLevel(logging.WARNING)
     main()

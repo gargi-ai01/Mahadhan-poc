@@ -36,6 +36,12 @@
       <p class="meta-label">Transaction</p>
       <p class="meta-value">{{ submission.reward.transaction_id if submission.reward and submission.reward.transaction_id else "—" }}</p>
     </div>
+    {% if submission.referral_conflict %}
+    <div style="grid-column: 1 / -1;">
+      <p class="meta-label">Referral conflict</p>
+      <p class="meta-value">Farmer typed {{ submission.typed_referral }}; the link's {{ submission.referral_id }} was used.</p>
+    </div>
+    {% endif %}
     {% if submission.rejection_reason %}
     <div style="grid-column: 1 / -1;">
       <p class="meta-label">Reason</p>
@@ -56,8 +62,8 @@
           {{ submission.invoice.extracted_json | ocr_provider }}
         </p>
       </div>
-      <a href="{{ submission.invoice.file_path }}" target="_blank" rel="noreferrer" class="btn btn-secondary">
-        Open file
+      <a href="{{ submission.invoice.file_path | upload_url }}" target="_blank" rel="noreferrer" class="btn btn-secondary">
+        Open file<span class="sr-only"> (opens in a new tab)</span>
       </a>
     </div>
     <dl class="invoice-meta">
@@ -103,9 +109,10 @@
   </section>
   {% endif %}
 
-  {% if submission.status == "MANUAL_REVIEW" %}
+  {% set decidable = submission.status in ("MANUAL_REVIEW", "CREDIT_FAILED") %}
+  {% if decidable %}
   <div class="card card-pad" style="margin-top: 1.5rem;" id="review-box" data-id="{{ submission.id }}">
-    <h3>Manual review</h3>
+    <h3>{{ "Retry credit" if submission.status == "CREDIT_FAILED" else "Manual review" }}</h3>
     <div class="field" style="margin-top: 1rem;">
       <label for="note">Note</label>
       <textarea
@@ -114,9 +121,11 @@
         placeholder="Optional reason for the farmer or the audit trail"
       ></textarea>
     </div>
-    <p id="review-error" class="error" hidden></p>
+    <p id="review-error" class="error" role="alert" hidden></p>
     <div class="review-actions">
-      <button type="button" class="btn btn-primary" data-decision="approve">Approve & credit</button>
+      <button type="button" class="btn btn-primary" data-decision="approve">
+        {{ "Retry credit" if submission.status == "CREDIT_FAILED" else "Approve & credit" }}
+      </button>
       <button type="button" class="btn btn-secondary" data-decision="reject">Reject</button>
     </div>
   </div>
@@ -141,7 +150,7 @@
 </main>
 {% endblock %}
 {% block scripts %}
-{% if submission.status == "MANUAL_REVIEW" %}
+{% if submission.status in ("MANUAL_REVIEW", "CREDIT_FAILED") %}
 <script src="/static/review.js"></script>
 {% endif %}
 {% endblock %}
