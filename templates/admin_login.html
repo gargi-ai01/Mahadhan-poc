@@ -1,0 +1,22 @@
+{% extends "base.html" %}
+{% block title %}Admin sign in · Mahadhan{% endblock %}
+{% block content %}
+<main class="wrap wrap-login">
+  <form class="card card-pad" method="post" action="/admin/login">
+    <p class="kicker">Admin</p>
+    <h1 class="page-title">Sign in</h1>
+    <p class="muted" style="margin-top: 0.5rem; font-size: 0.875rem;">
+      Local default password is <code>mahadhan-admin</code>.
+    </p>
+    <input type="hidden" name="next" value="{{ next_path or '/admin' }}" />
+    <div class="field" style="margin-top: 1.5rem;">
+      <label for="password">Password</label>
+      <input id="password" name="password" type="password" required autofocus />
+    </div>
+    {% if error %}
+    <p class="error">{{ error }}</p>
+    {% endif %}
+    <button type="submit" class="btn btn-primary" style="margin-top: 1.5rem;">Sign in</button>
+  </form>
+</main>
+{% endblock %}

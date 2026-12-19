@@ -1,0 +1,161 @@
+{% extends "base.html" %}
+{% block title %}Admin dashboard · Mahadhan{% endblock %}
+{% block content %}
+<main class="wrap wrap-admin">
+  <div class="dash-head">
+    <div>
+      <p class="kicker">Admin dashboard</p>
+      <h1 class="page-title">Invoice pipeline</h1>
+      <p class="dash-copy">
+        Submissions, validation results, reward credits, and influencer attribution.
+      </p>
+    </div>
+    <div class="btn-row" style="margin-top: 0;">
+      <a href="/claim?source=whatsapp" class="btn btn-secondary">Open claim page</a>
+      <form method="post" action="/admin/logout">
+        <button type="submit" class="btn btn-secondary">Sign out</button>
+      </form>
+    </div>
+  </div>
+
+  <section class="stat-cards">
+    <div class="card card-pad">
+      <p class="stat-label">Total</p>
+      <p class="stat-value">{{ total }}</p>
+    </div>
+    <div class="card card-pad">
+      <p class="stat-label">Credited</p>
+      <p class="stat-value">{{ credited }}</p>
+    </div>
+    <div class="card card-pad">
+      <p class="stat-label">Manual review</p>
+      <p class="stat-value">{{ manual_review }}</p>
+    </div>
+    <div class="card card-pad">
+      <p class="stat-label">Rejected</p>
+      <p class="stat-value">{{ rejected }}</p>
+    </div>
+  </section>
+
+  <section class="section">
+    <h2>Recent submissions</h2>
+    <div class="card table-wrap">
+      <table>
+        <thead>
+          <tr>
+            <th>Farmer</th>
+            <th>Channel</th>
+            <th>Invoice</th>
+            <th>Points</th>
+            <th>Status</th>
+            <th></th>
+          </tr>
+        </thead>
+        <tbody>
+          {% if not submissions %}
+          <tr>
+            <td class="muted" colspan="6">
+              No submissions yet. Open the claim page and upload a test invoice.
+            </td>
+          </tr>
+          {% else %}
+          {% for item in submissions %}
+          <tr>
+            <td>
+              <div style="font-weight: 500;">{{ item.farmer_name }}</div>
+              <div class="cell-sub">{{ item.mobile }}</div>
+            </td>
+            <td>
+              <div>{{ item.channel }}</div>
+              <div class="cell-sub">{{ item.referral_id or "—" }}</div>
+            </td>
+            <td>{{ item.invoice.invoice_number if item.invoice and item.invoice.invoice_number else "—" }}</td>
+            <td>{{ item.points_calculated if item.points_calculated is not none else "—" }}</td>
+            <td>
+              <span class="{{ item.status | status_badge }}">{{ item.status | status_label }}</span>
+            </td>
+            <td style="text-align: right;">
+              <a class="open-link" href="/admin/submissions/{{ item.id }}">Open</a>
+            </td>
+          </tr>
+          {% endfor %}
+          {% endif %}
+        </tbody>
+      </table>
+    </div>
+  </section>
+
+  <section class="section">
+    <h2>WhatsApp outbox</h2>
+    <p class="muted" style="margin-top: 0.25rem; font-size: 0.875rem;">
+      Welcome links and credit confirmations are logged here until the WhatsApp
+      provider is connected.
+    </p>
+    <div class="card table-wrap">
+      <table>
+        <thead>
+          <tr>
+            <th>To</th>
+            <th>Template</th>
+            <th>Status</th>
+            <th>When</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% if not outbound %}
+          <tr>
+            <td class="muted" colspan="4">No outbound messages yet.</td>
+          </tr>
+          {% else %}
+          {% for msg in outbound %}
+          <tr>
+            <td>{{ msg.to_mobile }}</td>
+            <td>{{ msg.template_key }}</td>
+            <td><span class="badge badge-neutral">{{ msg.status }}</span></td>
+            <td>{{ msg.created_at | dt }}</td>
+          </tr>
+          {% endfor %}
+          {% endif %}
+        </tbody>
+      </table>
+    </div>
+  </section>
+
+  <section class="section">
+    <h2>Influencer leaderboard</h2>
+    <div class="card table-wrap">
+      <table>
+        <thead>
+          <tr>
+            <th>Influencer</th>
+            <th>Link</th>
+            <th>Opens</th>
+            <th>Submissions</th>
+            <th>Credited</th>
+            <th>Points</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for row in leaderboard %}
+          <tr>
+            <td>
+              <div style="font-weight: 500;">{{ row.influencer.name }}</div>
+              <div class="cell-sub">{{ row.influencer.referral_id }}</div>
+            </td>
+            <td>
+              <a class="accent-link" href="/claim?ref={{ row.influencer.referral_id }}">
+                /claim?ref={{ row.influencer.referral_id }}
+              </a>
+            </td>
+            <td>{{ row.opens }}</td>
+            <td>{{ row.submissions }}</td>
+            <td>{{ row.credited }}</td>
+            <td>{{ row.points }}</td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </section>
+</main>
+{% endblock %}

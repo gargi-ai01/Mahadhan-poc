@@ -1,0 +1,32 @@
+{% extends "base.html" %}
+{% block content %}
+<main class="wrap wrap-home">
+  <p class="kicker">Mahadhan · Deepak Fertilisers</p>
+  <h1 class="hero-title">
+    Invoice rewards for farmers, with WhatsApp entry and influencer tracking.
+  </h1>
+  <p class="lead">
+    Farmers send Hi on WhatsApp, open the claim link, upload a purchase invoice, and
+    receive points on their Mahadhan account. The same page powers influencer bio links.
+  </p>
+  <div class="btn-row">
+    <a href="/claim?source=whatsapp" class="btn btn-primary">Farmer claim page</a>
+    <a href="/claim?ref=INF001" class="btn btn-secondary">Sample influencer link</a>
+    <a href="/admin" class="btn btn-secondary">Admin dashboard</a>
+  </div>
+  <div class="card phase-grid">
+    <div>
+      <p class="stat-label">Phase 1</p>
+      <p class="stat-copy">OTP, upload, AI checks, dashboard</p>
+    </div>
+    <div>
+      <p class="stat-label">Dev OTP</p>
+      <p class="stat-copy">Always 123456</p>
+    </div>
+    <div>
+      <p class="stat-label">WhatsApp webhook</p>
+      <p class="stat-copy">/api/whatsapp/webhook</p>
+    </div>
+  </div>
+</main>
+{% endblock %}

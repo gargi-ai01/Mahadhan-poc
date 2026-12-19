@@ -1,0 +1,106 @@
+{% extends "base.html" %}
+{% block content %}
+<main class="wrap wrap-claim">
+  <div class="brand-row">
+    <div>
+      <p class="kicker">Mahadhan</p>
+      <p class="brand-sub">Deepak Fertilisers reward claim</p>
+    </div>
+    <a href="/admin" class="admin-link">Admin</a>
+  </div>
+
+  <div id="claim-result" class="card card-pad" hidden></div>
+
+  <form
+    id="claim-form"
+    class="card card-pad"
+    data-source="{{ source or '' }}"
+    data-ref="{{ ref_code or '' }}"
+    data-campaign="{{ campaign or '' }}"
+  >
+    <div class="form-head">
+      <div>
+        <p class="result-kicker">Mahadhan</p>
+        <h1 class="page-title">Claim reward points</h1>
+      </div>
+      <span class="badge badge-neutral">
+        {% if influencer_name %}
+          Influencer: {{ influencer_name }}
+        {% elif ref_code %}
+          Referral {{ ref_code }}
+        {% elif source == "whatsapp" %}
+          WhatsApp
+        {% elif source == "qr" %}
+          QR campaign
+        {% else %}
+          Direct visit
+        {% endif %}
+      </span>
+    </div>
+
+    <p class="lead" style="margin-top: 1rem; font-size: 1rem;">
+      Enter your details and upload your fertilizer purchase invoice.
+    </p>
+
+    <div class="field-stack">
+      <div class="field">
+        <label for="farmerName">Name</label>
+        <input id="farmerName" name="farmerName" required placeholder="Full name" />
+      </div>
+      <div class="field">
+        <label for="mobile">Phone number</label>
+        <input
+          id="mobile"
+          name="mobile"
+          inputmode="numeric"
+          required
+          placeholder="10-digit mobile"
+        />
+      </div>
+      <div class="field">
+        <label for="pinCode">PIN code</label>
+        <input
+          id="pinCode"
+          name="pinCode"
+          inputmode="numeric"
+          pattern="\d{6}"
+          maxlength="6"
+          required
+          placeholder="6-digit PIN"
+        />
+      </div>
+      <div class="field">
+        <label for="typedReferral">Referral</label>
+        <input
+          id="typedReferral"
+          name="typedReferral"
+          value="{{ ref_code or '' }}"
+          placeholder="INF001"
+          {% if ref_code %}readonly{% endif %}
+        />
+        {% if ref_code %}
+        <p class="hint">
+          Filled from your link{% if influencer_name %} ({{ influencer_name }}){% endif %}.
+        </p>
+        {% endif %}
+      </div>
+      <div class="field">
+        <label for="invoice">Invoice</label>
+        <input
+          id="invoice"
+          name="invoice"
+          type="file"
+          accept="image/*,application/pdf"
+          required
+        />
+      </div>
+    </div>
+
+    <p id="claim-error" class="error" hidden></p>
+    <button id="claim-submit" type="submit" class="btn btn-primary submit-btn">Submit</button>
+  </form>
+</main>
+{% endblock %}
+{% block scripts %}
+<script src="/static/claim.js"></script>
+{% endblock %}

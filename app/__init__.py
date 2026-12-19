@@ -1,0 +1,1 @@
+"""Mahadhan invoice rewards application."""

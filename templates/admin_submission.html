@@ -1,0 +1,147 @@
+{% extends "base.html" %}
+{% block title %}{{ submission.farmer_name }} · Mahadhan{% endblock %}
+{% block content %}
+<main class="wrap wrap-detail">
+  <a href="/admin" class="back-link">← Back to dashboard</a>
+
+  <div class="detail-head">
+    <div>
+      <h1 class="page-title" style="margin-top: 0;">{{ submission.farmer_name }}</h1>
+      <p class="muted" style="margin-top: 0.5rem;">
+        {{ submission.mobile }} · PIN {{ submission.pin_code }}
+      </p>
+    </div>
+    <span class="{{ submission.status | status_badge }}">
+      {{ submission.status | status_label }}
+    </span>
+  </div>
+
+  <section class="card meta-grid">
+    <div>
+      <p class="meta-label">Channel</p>
+      <p class="meta-value">{{ submission.channel }}</p>
+    </div>
+    <div>
+      <p class="meta-label">Referral</p>
+      <p class="meta-value">
+        {{ submission.referral_id or "—" }}
+        {% if submission.influencer %} ({{ submission.influencer.name }}){% endif %}
+      </p>
+    </div>
+    <div>
+      <p class="meta-label">Points</p>
+      <p class="meta-value">{{ submission.points_calculated if submission.points_calculated is not none else "—" }}</p>
+    </div>
+    <div>
+      <p class="meta-label">Transaction</p>
+      <p class="meta-value">{{ submission.reward.transaction_id if submission.reward and submission.reward.transaction_id else "—" }}</p>
+    </div>
+    {% if submission.rejection_reason %}
+    <div style="grid-column: 1 / -1;">
+      <p class="meta-label">Reason</p>
+      <p class="meta-value">{{ submission.rejection_reason }}</p>
+    </div>
+    {% endif %}
+  </section>
+
+  {% if submission.invoice %}
+  <section class="card card-pad" style="margin-top: 1.5rem;">
+    <div class="invoice-head">
+      <div>
+        <h2>Invoice</h2>
+        <p class="muted" style="margin-top: 0.25rem; font-size: 0.875rem;">
+          {{ submission.invoice.invoice_number or "Number pending" }}
+          · confidence
+          {{ "%.2f"|format(submission.invoice.confidence) if submission.invoice.confidence is not none else "—" }}
+          {{ submission.invoice.extracted_json | ocr_provider }}
+        </p>
+      </div>
+      <a href="{{ submission.invoice.file_path }}" target="_blank" rel="noreferrer" class="btn btn-secondary">
+        Open file
+      </a>
+    </div>
+    <dl class="invoice-meta">
+      <div>
+        <dt>Dealer</dt>
+        <dd>{{ submission.invoice.dealer_name or "—" }}</dd>
+      </div>
+      <div>
+        <dt>Date</dt>
+        <dd>{{ submission.invoice.invoice_date or "—" }}</dd>
+      </div>
+      <div>
+        <dt>Amount</dt>
+        <dd>{{ submission.invoice.amount | inr }}</dd>
+      </div>
+      <div>
+        <dt>File</dt>
+        <dd>{{ submission.invoice.file_name }}</dd>
+      </div>
+    </dl>
+    <div class="table-wrap">
+      <table class="lines-table">
+        <thead>
+          <tr>
+            <th>Product</th>
+            <th>Qty</th>
+            <th>Amount</th>
+            <th>Match</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for line in submission.invoice.lines %}
+          <tr>
+            <td>{{ line.product_name }}</td>
+            <td>{{ line.quantity if line.quantity is not none else "—" }}</td>
+            <td>{{ line.amount if line.amount is not none else "—" }}</td>
+            <td>{{ line.matched_sku if line.eligible else "Not eligible" }}</td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </section>
+  {% endif %}
+
+  {% if submission.status == "MANUAL_REVIEW" %}
+  <div class="card card-pad" style="margin-top: 1.5rem;" id="review-box" data-id="{{ submission.id }}">
+    <h3>Manual review</h3>
+    <div class="field" style="margin-top: 1rem;">
+      <label for="note">Note</label>
+      <textarea
+        id="note"
+        rows="3"
+        placeholder="Optional reason for the farmer or the audit trail"
+      ></textarea>
+    </div>
+    <p id="review-error" class="error" hidden></p>
+    <div class="review-actions">
+      <button type="button" class="btn btn-primary" data-decision="approve">Approve & credit</button>
+      <button type="button" class="btn btn-secondary" data-decision="reject">Reject</button>
+    </div>
+  </div>
+  {% endif %}
+
+  <section class="card card-pad" style="margin-top: 1.5rem;">
+    <h2>Audit trail</h2>
+    <ol class="audit-list">
+      {% for event in events %}
+      <li class="audit-item">
+        <div class="audit-row">
+          <span style="font-weight: 500;">{{ event.action }}</span>
+          <span class="audit-meta">{{ event.created_at | dt }} · {{ event.actor }}</span>
+        </div>
+        {% if event.detail %}
+        <p class="muted" style="margin-top: 0.25rem; font-size: 0.875rem;">{{ event.detail }}</p>
+        {% endif %}
+      </li>
+      {% endfor %}
+    </ol>
+  </section>
+</main>
+{% endblock %}
+{% block scripts %}
+{% if submission.status == "MANUAL_REVIEW" %}
+<script src="/static/review.js"></script>
+{% endif %}
+{% endblock %}
