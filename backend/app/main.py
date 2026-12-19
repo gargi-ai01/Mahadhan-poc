@@ -29,7 +29,9 @@ async def lifespan(_app: FastAPI) -> AsyncIterator[None]:
     settings = get_settings()
     settings.uploads_dir.mkdir(parents=True, exist_ok=True)
     await asyncio.to_thread(init_db)
-    logger.info("Startup complete (env=%s)", settings.app_env)
+    # Name the invoice reader so a stale GEMINI_MODEL in the shell shows up here.
+    reader = f"gemini {settings.gemini_model}" if settings.gemini_api_key else "stub (no GEMINI_API_KEY)"
+    logger.info("Startup complete (env=%s, invoice reader=%s)", settings.app_env, reader)
     yield
     logger.info("Shutdown complete")
 

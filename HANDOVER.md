@@ -52,6 +52,10 @@ _Last updated: 2026-12-19_
   (HTTP 404, every claim fell back to manual review). Confirmed in the models list
   for the configured key and by one real read of the sample bill (all fields right,
   confidence 0.98). Set `GEMINI_MODEL` in `.env` when Google retires this one too.
+- Shell variables beat `backend/.env`. With `python.terminal.useEnvFile`, Cursor
+  injects the env file into new terminals; it kept a stale copy of the old root
+  `.env` (with `gemini-2.0-flash`) after the move. `.vscode/settings.json` now points
+  `python.envFile` at `backend/.env`. The startup log names the model in use.
 - Admin sessions issued before this change are invalid (token format changed); sign in again.
 - look.mjs reports `.ts-button` contrast as 1.00:1. False positive: the fill is
   drawn on `::before`; white on `--field` is above 4.5:1.
