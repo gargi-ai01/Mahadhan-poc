@@ -18,21 +18,35 @@ from app.services.storage import upload_url
 
 templates = Jinja2Templates(directory=str(get_settings().frontend_dir / "templates"))
 
-_BADGES = {
-    "CREDITED": "badge badge-success",
-    "APPROVED": "badge badge-success",
-    "MANUAL_REVIEW": "badge badge-warning",
-    "REJECTED": "badge badge-danger",
-    "CREDIT_FAILED": "badge badge-danger",
+# Each status has a word and a shape (see .status-* in styles.css), so state is
+# never carried by colour alone.
+_STATUS_LABELS = {
+    "SUBMITTED": "Submitted",
+    "MANUAL_REVIEW": "Needs review",
+    "APPROVED": "Approved",
+    "CREDITED": "Credited",
+    "CREDIT_FAILED": "Credit failed",
+    "REJECTED": "Rejected",
 }
 
 
-def status_badge(status: str) -> str:
-    return _BADGES.get(status, "badge badge-neutral")
+def status_class(status: str) -> str:
+    return f"status status-{status.lower().replace('_', '-')}"
 
 
 def status_label(status: str) -> str:
-    return status.replace("_", " ")
+    return _STATUS_LABELS.get(status, status.replace("_", " ").capitalize())
+
+
+_CHANNEL_LABELS = {"whatsapp": "WhatsApp", "qr": "QR code", "influencer": "Influencer", "direct": "Direct"}
+
+
+def channel_label(channel: str) -> str:
+    return _CHANNEL_LABELS.get(channel, channel.capitalize())
+
+
+def is_image(mime_type: str | None) -> bool:
+    return bool(mime_type and mime_type.startswith("image/"))
 
 
 def format_inr(amount: float | None) -> str:
@@ -44,18 +58,21 @@ def format_datetime(value: datetime | None) -> str:
 
 
 def ocr_provider(extracted_json: str | None) -> str:
+    """'gemini', 'stub' or 'fallback'; empty when unknown."""
     if not extracted_json:
         return ""
     try:
         provider = json.loads(extracted_json).get("provider")
     except (json.JSONDecodeError, AttributeError):
         return ""
-    return f" · OCR {provider}" if provider else ""
+    return str(provider or "")
 
 
 templates.env.filters.update(
-    status_badge=status_badge,
+    status_class=status_class,
     status_label=status_label,
+    is_image=is_image,
+    channel_label=channel_label,
     inr=format_inr,
     dt=format_datetime,
     ocr_provider=ocr_provider,

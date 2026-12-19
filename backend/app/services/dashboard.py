@@ -22,6 +22,7 @@ from app.models import (
     Submission,
     SubmissionStatus,
 )
+from app.models.submission import DECIDABLE_STATUSES
 
 RECENT_SUBMISSIONS = 50
 RECENT_MESSAGES = 20
@@ -54,6 +55,7 @@ class DashboardData:
     low_confidence: int
     fraud_flagged: int
     leaderboard: list[LeaderboardRow]
+    queue: list[Submission]  # cases waiting for an admin, oldest first
     submissions: list[Submission]
     outbound: list[OutboundMessage]
 
@@ -179,6 +181,14 @@ def build_dashboard(db: Session, settings: Settings) -> DashboardData:
     unique, repeat, pins = _farmer_figures(db)
     value, mix = _purchase_figures(db)
     duplicates, low_confidence, flagged = _exception_figures(db, settings)
+    queue = (
+        db.query(Submission)
+        .options(joinedload(Submission.invoice))
+        .filter(Submission.status.in_([status.value for status in DECIDABLE_STATUSES]))
+        .order_by(Submission.created_at.asc())
+        .limit(RECENT_SUBMISSIONS)
+        .all()
+    )
     submissions = (
         db.query(Submission)
         .options(joinedload(Submission.invoice), joinedload(Submission.reward))
@@ -202,6 +212,7 @@ def build_dashboard(db: Session, settings: Settings) -> DashboardData:
         low_confidence=low_confidence,
         fraud_flagged=flagged,
         leaderboard=_leaderboard(db),
+        queue=queue,
         submissions=submissions,
         outbound=outbound,
     )

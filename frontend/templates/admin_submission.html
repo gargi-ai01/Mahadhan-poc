@@ -1,149 +1,203 @@
 {% extends "base.html" %}
-{% block title %}{{ submission.farmer_name }} · Mahadhan{% endblock %}
+{% block title %}{{ submission.farmer_name }} · Mahadhan admin{% endblock %}
 {% block content %}
-<main class="wrap wrap-detail">
-  <a href="/admin" class="back-link">← Back to dashboard</a>
-
-  <div class="detail-head">
-    <div>
-      <h1 class="page-title" style="margin-top: 0;">{{ submission.farmer_name }}</h1>
-      <p class="muted" style="margin-top: 0.5rem;">
-        {{ submission.mobile }} · PIN {{ submission.pin_code }}
-      </p>
-    </div>
-    <span class="{{ submission.status | status_badge }}">
-      {{ submission.status | status_label }}
-    </span>
-  </div>
-
-  <section class="card meta-grid">
-    <div>
-      <p class="meta-label">Channel</p>
-      <p class="meta-value">{{ submission.channel }}</p>
-    </div>
-    <div>
-      <p class="meta-label">Referral</p>
-      <p class="meta-value">
-        {{ submission.referral_id or "—" }}
-        {% if submission.influencer %} ({{ submission.influencer.name }}){% endif %}
-      </p>
-    </div>
-    <div>
-      <p class="meta-label">Points</p>
-      <p class="meta-value">{{ submission.points_calculated if submission.points_calculated is not none else "—" }}</p>
-    </div>
-    <div>
-      <p class="meta-label">Transaction</p>
-      <p class="meta-value">{{ submission.reward.transaction_id if submission.reward and submission.reward.transaction_id else "—" }}</p>
-    </div>
-    {% if submission.referral_conflict %}
-    <div style="grid-column: 1 / -1;">
-      <p class="meta-label">Referral conflict</p>
-      <p class="meta-value">Farmer typed {{ submission.typed_referral }}; the link's {{ submission.referral_id }} was used.</p>
-    </div>
-    {% endif %}
-    {% if submission.rejection_reason %}
-    <div style="grid-column: 1 / -1;">
-      <p class="meta-label">Reason</p>
-      <p class="meta-value">{{ submission.rejection_reason }}</p>
-    </div>
-    {% endif %}
-  </section>
-
-  {% if submission.invoice %}
-  <section class="card card-pad" style="margin-top: 1.5rem;">
-    <div class="invoice-head">
+{% set invoice = submission.invoice %}
+{% set decidable = submission.status in ("MANUAL_REVIEW", "CREDIT_FAILED") %}
+{% include "_admin_bar.html" %}
+<main id="main" class="workspace">
+  <div class="case-head">
+    <a href="/admin#review" class="back">← All claims</a>
+    <div class="workspace-head">
       <div>
-        <h2>Invoice</h2>
-        <p class="muted" style="margin-top: 0.25rem; font-size: 0.875rem;">
-          {{ submission.invoice.invoice_number or "Number pending" }}
-          · confidence
-          {{ "%.2f"|format(submission.invoice.confidence) if submission.invoice.confidence is not none else "—" }}
-          {{ submission.invoice.extracted_json | ocr_provider }}
+        <h1>{{ submission.farmer_name }}</h1>
+        <p class="meta">
+          <span class="num">{{ submission.mobile }}</span>
+          <span>PIN <span class="num">{{ submission.pin_code }}</span></span>
+          <span>{{ submission.channel | channel_label }}{% if submission.referral_id %} · {{ submission.referral_id }}{% if submission.influencer %} ({{ submission.influencer.name }}){% endif %}{% endif %}</span>
+          <span>{{ submission.created_at | dt }}</span>
         </p>
       </div>
-      <a href="{{ submission.invoice.file_path | upload_url }}" target="_blank" rel="noreferrer" class="btn btn-secondary">
-        Open file<span class="sr-only"> (opens in a new tab)</span>
-      </a>
-    </div>
-    <dl class="invoice-meta">
-      <div>
-        <dt>Dealer</dt>
-        <dd>{{ submission.invoice.dealer_name or "—" }}</dd>
-      </div>
-      <div>
-        <dt>Date</dt>
-        <dd>{{ submission.invoice.invoice_date or "—" }}</dd>
-      </div>
-      <div>
-        <dt>Amount</dt>
-        <dd>{{ submission.invoice.amount | inr }}</dd>
-      </div>
-      <div>
-        <dt>File</dt>
-        <dd>{{ submission.invoice.file_name }}</dd>
-      </div>
-    </dl>
-    <div class="table-wrap">
-      <table class="lines-table">
-        <thead>
-          <tr>
-            <th>Product</th>
-            <th>Qty</th>
-            <th>Amount</th>
-            <th>Match</th>
-          </tr>
-        </thead>
-        <tbody>
-          {% for line in submission.invoice.lines %}
-          <tr>
-            <td>{{ line.product_name }}</td>
-            <td>{{ line.quantity if line.quantity is not none else "—" }}</td>
-            <td>{{ line.amount if line.amount is not none else "—" }}</td>
-            <td>{{ line.matched_sku if line.eligible else "Not eligible" }}</td>
-          </tr>
-          {% endfor %}
-        </tbody>
-      </table>
-    </div>
-  </section>
-  {% endif %}
-
-  {% set decidable = submission.status in ("MANUAL_REVIEW", "CREDIT_FAILED") %}
-  {% if decidable %}
-  <div class="card card-pad" style="margin-top: 1.5rem;" id="review-box" data-id="{{ submission.id }}">
-    <h3>{{ "Retry credit" if submission.status == "CREDIT_FAILED" else "Manual review" }}</h3>
-    <div class="field" style="margin-top: 1rem;">
-      <label for="note">Note</label>
-      <textarea
-        id="note"
-        rows="3"
-        placeholder="Optional reason for the farmer or the audit trail"
-      ></textarea>
-    </div>
-    <p id="review-error" class="error" role="alert" hidden></p>
-    <div class="review-actions">
-      <button type="button" class="btn btn-primary" data-decision="approve">
-        {{ "Retry credit" if submission.status == "CREDIT_FAILED" else "Approve & credit" }}
-      </button>
-      <button type="button" class="btn btn-secondary" data-decision="reject">Reject</button>
+      <span class="{{ submission.status | status_class }}">{{ submission.status | status_label }}</span>
     </div>
   </div>
-  {% endif %}
 
-  <section class="card card-pad" style="margin-top: 1.5rem;">
-    <h2>Audit trail</h2>
-    <ol class="audit-list">
-      {% for event in events %}
-      <li class="audit-item">
-        <div class="audit-row">
-          <span style="font-weight: 500;">{{ event.action }}</span>
-          <span class="audit-meta">{{ event.created_at | dt }} · {{ event.actor }}</span>
-        </div>
-        {% if event.detail %}
-        <p class="muted" style="margin-top: 0.25rem; font-size: 0.875rem;">{{ event.detail }}</p>
+  <div class="audit">
+    {# Source: the bill as the farmer sent it. #}
+    {% if invoice %}
+    {% set file_url = invoice.file_path | upload_url %}
+    <section class="panel source" aria-labelledby="source-title">
+      <h2 id="source-title">Bill as uploaded</h2>
+      <div class="source-frame">
+        {% if invoice.mime_type | is_image %}
+        <img src="{{ file_url }}" alt="Invoice photo uploaded by {{ submission.farmer_name }}" />
+        {% else %}
+        <p class="muted">PDF invoice. Open it to compare with the fields on the right.</p>
         {% endif %}
+      </div>
+      <div class="source-bar">
+        <span>{{ invoice.file_name }}</span>
+        <a href="{{ file_url }}" target="_blank" rel="noreferrer">
+          Open full size<span class="sr-only"> (opens in a new tab)</span>
+        </a>
+      </div>
+    </section>
+    {% endif %}
+
+    {# Reading: what the system took from the bill, and what it concluded. #}
+    <div class="reading">
+      {% if decidable %}
+      <section class="panel decision" id="review-box" data-id="{{ submission.id }}" aria-labelledby="decision-title">
+        <h2 id="decision-title">
+          {{ "Retry the credit" if submission.status == "CREDIT_FAILED" else "Your decision" }}
+        </h2>
+        {% if submission.rejection_reason %}
+        <p class="{{ 'notice notice-error' if submission.status == 'CREDIT_FAILED' else 'decision-reason' }}">
+          {{ submission.rejection_reason }}
+        </p>
+        {% endif %}
+        <p class="decision-scope">
+          <strong>{{ submission.points_calculated or 0 }}</strong>
+          <span>points to <span class="num">{{ submission.mobile }}</span> if approved</span>
+        </p>
+        <div class="field">
+          <label for="note">Note for the audit trail <span class="muted">(optional)</span></label>
+          <textarea id="note" maxlength="500" rows="2"></textarea>
+        </div>
+        <p id="review-error" class="notice notice-error" role="alert" hidden></p>
+        <div class="decision-actions">
+          <button type="button" class="ts-button" data-decision="approve">
+            {{ "Retry credit" if submission.status == "CREDIT_FAILED" else "Approve and credit" }}
+          </button>
+          <button type="button" class="button button-danger" data-decision="reject">Reject</button>
+        </div>
+      </section>
+      {% else %}
+      <section class="panel" aria-labelledby="outcome-title">
+        <h2 id="outcome-title">Outcome</h2>
+        <dl class="read-fields">
+          <div><dt>Status</dt><dd><span class="{{ submission.status | status_class }}">{{ submission.status | status_label }}</span></dd></div>
+          <div><dt>Points</dt><dd>{{ submission.points_calculated if submission.points_calculated is not none else "—" }}</dd></div>
+          <div><dt>Transaction</dt><dd>{{ submission.reward.transaction_id if submission.reward and submission.reward.transaction_id else "—" }}</dd></div>
+          {% if submission.review_note %}<div><dt>Admin note</dt><dd>{{ submission.review_note }}</dd></div>{% endif %}
+        </dl>
+        {% if submission.rejection_reason %}
+        <p class="muted" style="margin-top: 0.85rem;">{{ submission.rejection_reason }}</p>
+        {% endif %}
+      </section>
+      {% endif %}
+
+      {% if invoice %}
+      {% set provider = invoice.extracted_json | ocr_provider %}
+      {% set line_total = invoice.lines | selectattr("amount", "ne", none) | sum(attribute="amount") %}
+      {% set eligible = invoice.lines | selectattr("eligible") | list %}
+      <section class="panel" aria-labelledby="checks-title">
+        <h2 id="checks-title">Checks</h2>
+        <ul class="checks">
+          {% if eligible %}
+          <li class="check check-pass"><span class="check-mark" aria-hidden="true">✓</span>
+            <span>Eligible product found <small>{{ eligible | map(attribute="matched_sku") | join(", ") }}</small></span></li>
+          {% else %}
+          <li class="check check-fail"><span class="check-mark" aria-hidden="true">✕</span>
+            <span>No Mahadhan product matched <small>Points cannot be credited.</small></span></li>
+          {% endif %}
+
+          {% if invoice.duplicate_of_id %}
+          <li class="check check-fail"><span class="check-mark" aria-hidden="true">✕</span>
+            <span>Invoice already claimed <small>Same invoice number as an earlier claim.</small></span></li>
+          {% else %}
+          <li class="check check-pass"><span class="check-mark" aria-hidden="true">✓</span>
+            <span>Not claimed before</span></li>
+          {% endif %}
+
+          {% if invoice.amount is not none and invoice.lines %}
+          {% if (line_total - invoice.amount) | abs <= 1 %}
+          <li class="check check-pass"><span class="check-mark" aria-hidden="true">✓</span>
+            <span>Lines add up to the total <small>{{ line_total | inr }}</small></span></li>
+          {% else %}
+          <li class="check check-warn"><span class="check-mark" aria-hidden="true">!</span>
+            <span>Lines do not add up <small>Lines {{ line_total | inr }}, total {{ invoice.amount | inr }}</small></span></li>
+          {% endif %}
+          {% endif %}
+
+          {% if invoice.confidence is not none %}
+          {% if invoice.confidence >= threshold %}
+          <li class="check check-pass"><span class="check-mark" aria-hidden="true">✓</span>
+            <span>Read clearly <small>Confidence {{ (invoice.confidence * 100) | round | int }}%, needs {{ (threshold * 100) | round | int }}%</small></span></li>
+          {% else %}
+          <li class="check check-warn"><span class="check-mark" aria-hidden="true">!</span>
+            <span>Hard to read <small>Confidence {{ (invoice.confidence * 100) | round | int }}%, needs {{ (threshold * 100) | round | int }}%. Compare the fields with the bill.</small></span></li>
+          {% endif %}
+          {% endif %}
+
+          {% if provider == "fallback" %}
+          <li class="check check-warn"><span class="check-mark" aria-hidden="true">!</span>
+            <span>Automatic reading failed <small>The fields below are placeholders. Read the bill itself.</small></span></li>
+          {% elif provider == "stub" %}
+          <li class="check check-warn"><span class="check-mark" aria-hidden="true">!</span>
+            <span>Test reader <small>Fields come from the demo reader, not the image.</small></span></li>
+          {% endif %}
+
+          {% if submission.referral_conflict %}
+          <li class="check check-warn"><span class="check-mark" aria-hidden="true">!</span>
+            <span>Two referral codes <small>Farmer typed {{ submission.typed_referral }}; the link's {{ submission.referral_id }} was kept.</small></span></li>
+          {% endif %}
+        </ul>
+      </section>
+
+      <section class="panel" aria-labelledby="read-title">
+        <h2 id="read-title">Read from the bill</h2>
+        <dl class="read-fields">
+          <div><dt>Invoice number</dt><dd>{{ invoice.invoice_number or "—" }}</dd></div>
+          <div><dt>Date</dt><dd>{{ invoice.invoice_date or "—" }}</dd></div>
+          <div><dt>Dealer</dt><dd>{{ invoice.dealer_name or "—" }}</dd></div>
+          <div><dt>Total</dt><dd>{{ invoice.amount | inr }}</dd></div>
+        </dl>
+        <div class="table-wrap lines-table">
+          <table>
+            <caption class="sr-only">Invoice lines</caption>
+            <thead>
+              <tr>
+                <th scope="col">Product</th>
+                <th scope="col" class="num">Qty</th>
+                <th scope="col" class="num">Amount</th>
+                <th scope="col">Match</th>
+              </tr>
+            </thead>
+            <tbody>
+              {% for line in invoice.lines %}
+              <tr>
+                <td>{{ line.product_name }}</td>
+                <td class="num">{{ "%g" | format(line.quantity) if line.quantity is not none else "—" }}</td>
+                <td class="num">{{ line.amount | inr }}</td>
+                <td>
+                  {% if line.eligible %}<span class="status status-credited">{{ line.matched_sku }}</span>
+                  {% else %}<span class="status">Not eligible</span>{% endif %}
+                </td>
+              </tr>
+              {% else %}
+              <tr><td colspan="4" class="empty">No lines were read.</td></tr>
+              {% endfor %}
+            </tbody>
+          </table>
+        </div>
+      </section>
+      {% endif %}
+    </div>
+  </div>
+
+  <section class="block" aria-labelledby="trail-title">
+    <h2 id="trail-title">Audit trail</h2>
+    <ol class="panel timeline">
+      {% for event in events %}
+      <li>
+        <div class="timeline-row">
+          <span class="timeline-action">{{ event.action | replace("_", " ") | capitalize }}</span>
+          <span><time>{{ event.created_at | dt }}</time> · <span class="actor">{{ event.actor }}</span></span>
+        </div>
+        {% if event.detail %}<p>{{ event.detail }}</p>{% endif %}
       </li>
+      {% else %}
+      <li><p>No events recorded.</p></li>
       {% endfor %}
     </ol>
   </section>

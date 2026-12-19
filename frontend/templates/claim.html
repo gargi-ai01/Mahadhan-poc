@@ -1,137 +1,151 @@
 {% extends "base.html" %}
+{% block title %}Claim reward points · Mahadhan{% endblock %}
 {% block content %}
-<main class="wrap wrap-claim">
-  <div class="brand-row">
-    <div>
-      <p class="kicker">Mahadhan</p>
-      <p class="brand-sub">Deepak Fertilisers reward claim</p>
-    </div>
-    <a href="/admin" class="admin-link">Admin</a>
-  </div>
+<div class="claim-shell">
+  <header class="brandline">
+    <a class="wordmark" href="/">Maha<span>dhan</span> rewards</a>
+    <span class="arrival">
+      {% if page.influencer_name %}Shared by {{ page.influencer_name }}
+      {% elif page.ref_code %}Referral {{ page.ref_code }}
+      {% elif page.source == "whatsapp" %}From WhatsApp
+      {% elif page.source == "qr" %}From a QR code
+      {% endif %}
+    </span>
+  </header>
 
-  <div id="claim-result" class="card card-pad" hidden tabindex="-1"></div>
+  <main id="main">
+    <section id="claim-result" class="panel claim-result" hidden tabindex="-1" aria-live="polite"></section>
 
-  <form
-    id="claim-form"
-    class="card card-pad"
-    novalidate
-    data-source="{{ page.source or '' }}"
-    data-ref="{{ page.ref_code or '' }}"
-    data-campaign="{{ page.campaign or '' }}"
-  >
-    <div class="form-head">
-      <div>
-        <p class="result-kicker">Mahadhan</p>
-        <h1 class="page-title">Claim reward points</h1>
-      </div>
-      <span class="badge badge-neutral">
-        {% if page.influencer_name %}
-          Influencer: {{ page.influencer_name }}
-        {% elif page.ref_code %}
-          Referral {{ page.ref_code }}
-        {% elif page.source == "whatsapp" %}
-          WhatsApp
-        {% elif page.source == "qr" %}
-          QR campaign
-        {% else %}
-          Direct visit
-        {% endif %}
-      </span>
-    </div>
-
-    <p class="lead" style="margin-top: 1rem; font-size: 1rem;">
-      Enter your details, verify your mobile, and upload your fertilizer purchase invoice.
-    </p>
-
-    <div class="field-stack">
-      <div class="field">
-        <label for="farmerName">Name</label>
-        <input
-          id="farmerName"
-          name="farmerName"
-          autocomplete="name"
-          maxlength="100"
-          required
-          placeholder="Full name"
-        />
-      </div>
-      <div class="field">
-        <label for="mobile">Phone number</label>
-        <input
-          id="mobile"
-          name="mobile"
-          type="tel"
-          inputmode="numeric"
-          autocomplete="tel-national"
-          pattern="[6-9][0-9]{9}"
-          maxlength="10"
-          required
-          placeholder="10-digit mobile"
-          aria-describedby="otp-status"
-        />
-        <button id="otp-send" type="button" class="btn btn-secondary" style="margin-top: 0.5rem;">
-          Send OTP
-        </button>
-      </div>
-      <div class="field">
-        <label for="otp">OTP</label>
-        <input
-          id="otp"
-          name="otp"
-          inputmode="numeric"
-          autocomplete="one-time-code"
-          pattern="[0-9]{6}"
-          maxlength="6"
-          placeholder="6-digit code"
-          aria-describedby="otp-status"
-        />
-        <p id="otp-status" class="hint" role="status" aria-live="polite"></p>
-      </div>
-      <div class="field">
-        <label for="pinCode">PIN code</label>
-        <input
-          id="pinCode"
-          name="pinCode"
-          inputmode="numeric"
-          autocomplete="postal-code"
-          pattern="[0-9]{6}"
-          maxlength="6"
-          required
-          placeholder="6-digit PIN"
-        />
-      </div>
-      <div class="field">
-        <label for="typedReferral">Referral code (optional)</label>
-        <input
-          id="typedReferral"
-          name="typedReferral"
-          value="{{ page.ref_code or '' }}"
-          maxlength="64"
-          placeholder="INF001"
-          {% if page.ref_code %}readonly aria-describedby="ref-hint"{% endif %}
-        />
-        {% if page.ref_code %}
-        <p id="ref-hint" class="hint">
-          Filled from your link{% if page.influencer_name %} ({{ page.influencer_name }}){% endif %}.
+    <div id="claim-start">
+      <div class="claim-intro">
+        <h1>Get reward points for your fertilizer purchase</h1>
+        <p class="lead">
+          Upload the bill from your dealer. Points go to the Mahadhan account on the
+          mobile number you verify here.
         </p>
-        {% endif %}
       </div>
-      <div class="field">
-        <label for="invoice">Invoice (photo or PDF, up to 12 MB)</label>
-        <input
-          id="invoice"
-          name="invoice"
-          type="file"
-          accept="image/jpeg,image/png,image/webp,application/pdf"
-          required
-        />
-      </div>
-    </div>
 
-    <p id="claim-error" class="error" role="alert" hidden></p>
-    <button id="claim-submit" type="submit" class="btn btn-primary submit-btn">Submit</button>
-  </form>
-</main>
+      <form
+        id="claim-form"
+        class="panel claim-form"
+        novalidate
+        data-source="{{ page.source or '' }}"
+        data-ref="{{ page.ref_code or '' }}"
+        data-campaign="{{ page.campaign or '' }}"
+      >
+        <fieldset class="claim-group">
+          <legend>Your details</legend>
+          <div class="two-up">
+            <div class="field">
+              <label for="farmerName">Full name</label>
+              <input id="farmerName" name="farmerName" autocomplete="name" maxlength="100" required />
+            </div>
+            <div class="field">
+              <label for="pinCode">PIN code</label>
+              <input
+                id="pinCode"
+                name="pinCode"
+                inputmode="numeric"
+                autocomplete="postal-code"
+                pattern="[0-9]{6}"
+                maxlength="6"
+                required
+                aria-describedby="pin-hint"
+              />
+              <p id="pin-hint" class="hint">6 digits, where you farm</p>
+            </div>
+          </div>
+        </fieldset>
+
+        <fieldset class="claim-group">
+          <legend>Mobile number</legend>
+          <div class="field">
+            <label for="mobile">Mobile linked to your Mahadhan account</label>
+            <div class="inline-row">
+              <input
+                id="mobile"
+                name="mobile"
+                type="tel"
+                inputmode="numeric"
+                autocomplete="tel-national"
+                pattern="[6-9][0-9]{9}"
+                maxlength="10"
+                required
+                aria-describedby="otp-status"
+              />
+              <button id="otp-send" type="button" class="button">Send code</button>
+            </div>
+          </div>
+          <div class="field">
+            <label for="otp">Code from SMS</label>
+            <input
+              id="otp"
+              name="otp"
+              inputmode="numeric"
+              autocomplete="one-time-code"
+              pattern="[0-9]{6}"
+              maxlength="6"
+              aria-describedby="otp-status"
+            />
+            <p id="otp-status" class="hint otp-state" role="status" aria-live="polite">
+              We send a 6-digit code to this number.
+            </p>
+          </div>
+        </fieldset>
+
+        <fieldset class="claim-group">
+          <legend>Invoice</legend>
+          <div class="field">
+            <span class="label" id="invoice-label">Photo or PDF of the bill</span>
+            <div class="file-pick">
+              <input
+                id="invoice"
+                name="invoice"
+                type="file"
+                accept="image/jpeg,image/png,image/webp,application/pdf"
+                required
+                aria-labelledby="invoice-label invoice-name"
+                aria-describedby="invoice-hint"
+              />
+              <div class="file-tile" aria-hidden="true">
+                <span class="file-thumb" id="invoice-thumb">Bill</span>
+                <span class="file-text">
+                  <span class="file-name" id="invoice-name">Choose or take a photo</span>
+                  <span class="hint" id="invoice-meta">JPG, PNG, WEBP or PDF, up to 12 MB</span>
+                </span>
+              </div>
+            </div>
+            <p id="invoice-hint" class="hint">
+              Make sure the invoice number, date, products and total are readable.
+            </p>
+          </div>
+          <div class="field">
+            <label for="typedReferral">Referral code <span class="muted">(optional)</span></label>
+            <input
+              id="typedReferral"
+              name="typedReferral"
+              value="{{ page.ref_code or '' }}"
+              maxlength="64"
+              autocapitalize="characters"
+              {% if page.ref_code %}readonly aria-describedby="ref-hint"{% endif %}
+            />
+            {% if page.ref_code %}
+            <p id="ref-hint" class="hint">Added from the link you opened.</p>
+            {% endif %}
+          </div>
+        </fieldset>
+
+        <div class="claim-submit">
+          <p id="claim-error" class="notice notice-error" role="alert" hidden></p>
+          <button id="claim-submit" type="submit" class="ts-button button-block">Submit claim</button>
+          <p class="hint">We check the bill as soon as you submit and show the result on this page.</p>
+        </div>
+      </form>
+    </div>
+  </main>
+
+  <p class="foot-note">Mahadhan · Deepak Fertilisers</p>
+</div>
 {% endblock %}
 {% block scripts %}
 <script src="/static/claim.js"></script>

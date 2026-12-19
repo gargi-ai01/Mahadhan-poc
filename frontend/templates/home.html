@@ -1,32 +1,43 @@
 {% extends "base.html" %}
 {% block content %}
-<main class="wrap wrap-home">
-  <p class="kicker">Mahadhan · Deepak Fertilisers</p>
-  <h1 class="hero-title">
-    Invoice rewards for farmers, with WhatsApp entry and influencer tracking.
-  </h1>
-  <p class="lead">
-    Farmers send Hi on WhatsApp, open the claim link, upload a purchase invoice, and
-    receive points on their Mahadhan account. The same page powers influencer bio links.
-  </p>
-  <div class="btn-row">
-    <a href="/claim?source=whatsapp" class="btn btn-primary">Farmer claim page</a>
-    <a href="/claim?ref=INF001" class="btn btn-secondary">Sample influencer link</a>
-    <a href="/admin" class="btn btn-secondary">Admin dashboard</a>
-  </div>
-  <div class="card phase-grid">
-    <div>
-      <p class="stat-label">Phase 1</p>
-      <p class="stat-copy">OTP, upload, AI checks, dashboard</p>
-    </div>
-    <div>
-      <p class="stat-label">Dev OTP</p>
-      <p class="stat-copy">Always 123456</p>
-    </div>
-    <div>
-      <p class="stat-label">WhatsApp webhook</p>
-      <p class="stat-copy">/api/v1/whatsapp/webhook</p>
-    </div>
-  </div>
+<main id="main" class="home">
+  <header class="home-head">
+    <a class="wordmark" href="/">Maha<span>dhan</span> rewards</a>
+    <h1>Farmers upload a fertilizer bill and get points on their Mahadhan account.</h1>
+    <p class="lead">
+      One claim page serves WhatsApp, influencer links and QR codes. Every claim lands
+      on the admin dashboard with its source.
+    </p>
+  </header>
+
+  <nav class="routes" aria-label="Open">
+    <a class="panel route" href="/claim?source=whatsapp">
+      <h2>Claim page</h2>
+      <p>What a farmer sees after replying Hi on WhatsApp.</p>
+      <span class="path">/claim?source=whatsapp</span>
+    </a>
+    <a class="panel route" href="/claim?ref=INF001">
+      <h2>Influencer link</h2>
+      <p>The same page, credited to Influencer A.</p>
+      <span class="path">/claim?ref=INF001</span>
+    </a>
+    <a class="panel route" href="/admin">
+      <h2>Admin dashboard</h2>
+      <p>Review flagged invoices and follow points and referrals.</p>
+      <span class="path">/admin</span>
+    </a>
+  </nav>
+
+  <section class="how" aria-labelledby="how-title">
+    <h2 id="how-title">How a claim is decided</h2>
+    <ol>
+      <li>The farmer verifies their mobile with a 6-digit code.</li>
+      <li>The bill is read and checked for an eligible Mahadhan product, matching totals and an earlier claim of the same invoice.</li>
+      <li>Clear bills are credited at once. Doubtful ones wait for an admin.</li>
+    </ol>
+    <p class="hint">
+      Local test code: <code>123456</code> · WhatsApp webhook: <code>/api/v1/whatsapp/webhook</code>
+    </p>
+  </section>
 </main>
 {% endblock %}

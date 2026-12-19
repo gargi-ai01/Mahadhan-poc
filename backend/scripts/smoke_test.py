@@ -38,11 +38,11 @@ def main() -> None:
     client = httpx.Client(base_url=BASE, follow_redirects=False, timeout=20.0)
 
     home = client.get("/")
-    if home.status_code != 200 or "Invoice rewards for farmers" not in home.text:
+    if home.status_code != 200 or "Farmers upload a fertilizer bill" not in home.text:
         fail(f"home page {home.status_code}")
 
     claim = client.get("/claim?ref=INF001")
-    if claim.status_code != 200 or "Influencer: Influencer A" not in claim.text:
+    if claim.status_code != 200 or "Shared by Influencer A" not in claim.text:
         fail("claim page did not attribute influencer")
 
     farmer_mobile = mobile(10)
@@ -125,7 +125,7 @@ def main() -> None:
         fail("leaderboard missing influencer")
 
     detail = client.get(f"/admin/submissions/{review_id}")
-    if detail.status_code != 200 or "Manual review" not in detail.text:
+    if detail.status_code != 200 or "Your decision" not in detail.text:
         fail("review detail page missing")
 
     approved = client.post(

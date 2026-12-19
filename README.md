@@ -28,9 +28,23 @@ backend/
   requirements.txt
   .env.example
 frontend/
-  templates/         Jinja pages
-  static/            CSS and JS
+  templates/         Jinja pages (claim, home, admin dashboard, case page, sign-in)
+  static/            styles.css, font.css (Figtree, embedded, OFL.txt), claim.js,
+                     admin.js (status filter), review.js (approve / reject)
 ```
+
+## Frontend
+
+- One stylesheet, no build step, no external font or CDN requests. Figtree is
+  embedded in `font.css` under the SIL Open Font License (`OFL.txt`).
+- Direction from the taste-skill "audit" style: the case page puts the bill as
+  uploaded beside the decision and the checks, so an admin can verify a reading
+  against its source.
+- Status is shown as a shape plus a word (circle credited, half ring needs review,
+  triangle credit failed, square rejected), never by colour alone.
+- Template filters live in `backend/app/core/templating.py`: `status_class`,
+  `status_label`, `channel_label`, `is_image`, `inr`, `dt`, `ocr_provider`, `upload_url`.
+- Checked at 1440, 1024, 768, 390 and 320 px, with reduced motion and 32 px text.
 
 ## Quick start
 
@@ -82,8 +96,8 @@ python scripts/smoke_test.py              # needs `python run.py` running
 - File name containing `blurry` or `review` → manual review.
 - File name containing `reject` or `invalid` → rejected (no eligible product).
 - Same file name and size twice → duplicate rejected.
-- Set `GEMINI_API_KEY` in `backend/.env` to read real invoices; the case page shows
-  `OCR gemini`, `OCR stub` or `OCR fallback`.
+- Set `GEMINI_API_KEY` in `backend/.env` to read real invoices. Without it the case
+  page warns "Test reader"; if Gemini fails it warns "Automatic reading failed".
 
 ## Production guard
 

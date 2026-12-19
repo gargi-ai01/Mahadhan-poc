@@ -22,6 +22,13 @@ _Last updated: 2026-12-19_
   state, exceptions, and a leaderboard ranked by points.
 - Times shown in IST; lifespan replaces `on_event`; schema created once at startup.
 - JSON API moved to `/api/v1`.
+- Frontend redesign (taste-skill "audit" direction): new stylesheet and embedded
+  Figtree font (no Google Fonts); plain-language claim page with inline OTP and
+  per-field errors; admin dashboard opens on a "Needs a decision" queue, then
+  pipeline counts, a filterable claims table (`admin.js`, `?status=` in the URL),
+  figures, influencers, outbox; case page shows the bill beside the decision and
+  a checks list (eligible product, not claimed before, lines add up, read clearly,
+  test/fallback reader, referral conflict). `DashboardData.queue` added for the queue.
 
 ## In Progress
 
@@ -44,6 +51,15 @@ _Last updated: 2026-12-19_
 - Gemini model name `gemini-2.0-flash` is unverified as of this date; confirm it is
   still offered before enabling OCR.
 - Admin sessions issued before this change are invalid (token format changed); sign in again.
+- look.mjs reports `.ts-button` contrast as 1.00:1. False positive: the fill is
+  drawn on `::before`; white on `--field` is above 4.5:1.
+- `uvicorn --reload` once logged "Reloading..." and kept serving old code (500 on
+  /admin: "No filter named 'channel_label'"). Restart the server if a new
+  template filter seems missing.
+- Older cases from tests and smoke runs point at dummy 1,200-byte `.jpg` files, so
+  the case page shows a broken image for them. Real uploads render.
+- Phones hide the Source, Invoice and Submitted columns of the claims table; the
+  case page shows them.
 - `.clinerules` and `.windsurfrules` were already deleted in the working tree
   before this session; not restored.
 
@@ -54,5 +70,13 @@ _Last updated: 2026-12-19_
 - `python run.py` on the existing `dev.db` (column upgrade applied), then
   `python scripts/smoke_test.py` → PASS, run twice.
 - Manual HTTP checks: legacy invoice links open for an admin, 401 anonymously.
-- Not verified: browser rendering at mobile/tablet/desktop widths; real Gemini, SMS,
-  and WhatsApp providers.
+- Frontend: taste-skill `look.mjs` in headless Chrome at 1440/1024/768/390/320 px
+  on offline copies of every page → no FIX items except the dummy test image;
+  remaining REVIEW items are the 7-column influencers table on phones (scrolls
+  sideways, name first) and small reflow growth at 32 px text.
+- Keyboard tasks (look.mjs `--task`, 1440 and 390): skip link takes focus first;
+  claims filter buttons work by tap and by Tab + Enter; Send code with no number
+  shows the error beside the field and focuses it; submit with missing name, then
+  missing PIN, shows each error under its field and focuses it.
+- Not verified: a real screen reader; real phones; real Gemini, SMS, and WhatsApp
+  providers.

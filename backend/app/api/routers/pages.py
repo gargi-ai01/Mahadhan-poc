@@ -106,11 +106,22 @@ def admin_dashboard(
     dependencies=[Depends(require_admin_page)],
 )
 def admin_submission_detail(
-    request: Request, submission_id: str, db: Session = Depends(get_db)
+    request: Request,
+    submission_id: str,
+    db: Session = Depends(get_db),
+    settings: Settings = Depends(get_settings),
 ) -> Response:
     """One case: invoice, extracted lines, decision controls, audit trail."""
     case = dashboard.load_case(db, submission_id)
     if case is None:
         return render(request, "not_found.html", status_code=404)
     submission, events = case
-    return render(request, "admin_submission.html", {"submission": submission, "events": events})
+    return render(
+        request,
+        "admin_submission.html",
+        {
+            "submission": submission,
+            "events": events,
+            "threshold": settings.ai_confidence_threshold,
+        },
+    )

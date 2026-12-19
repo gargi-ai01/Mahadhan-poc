@@ -1,17 +1,15 @@
 {% extends "base.html" %}
-{% block title %}Admin sign in · Mahadhan{% endblock %}
+{% block title %}Sign in · Mahadhan admin{% endblock %}
 {% block content %}
-<main class="wrap wrap-login">
-  <form class="card card-pad" method="post" action="/admin/login">
-    <p class="kicker">Admin</p>
-    <h1 class="page-title">Sign in</h1>
-    {% if show_dev_hint %}
-    <p class="muted" style="margin-top: 0.5rem; font-size: 0.875rem;">
-      Local default password is <code>mahadhan-admin</code>.
-    </p>
-    {% endif %}
+<main id="main" class="narrow">
+  <a class="wordmark" href="/">Maha<span>dhan</span> rewards</a>
+  <form class="panel" method="post" action="/admin/login">
+    <div>
+      <h1>Sign in</h1>
+      <p class="muted" style="margin-top: 0.35rem;">Admin access to claims and reviews.</p>
+    </div>
     <input type="hidden" name="next" value="{{ next_path or '/admin' }}" />
-    <div class="field" style="margin-top: 1.5rem;">
+    <div class="field">
       <label for="password">Password</label>
       <input
         id="password"
@@ -23,11 +21,14 @@
         autofocus
         {% if error %}aria-invalid="true" aria-describedby="login-error"{% endif %}
       />
+      {% if show_dev_hint %}
+      <p class="hint">Local password: <code>mahadhan-admin</code></p>
+      {% endif %}
     </div>
     {% if error %}
-    <p id="login-error" class="error" role="alert">{{ error }}</p>
+    <p id="login-error" class="notice notice-error" role="alert">{{ error }}</p>
     {% endif %}
-    <button type="submit" class="btn btn-primary" style="margin-top: 1.5rem;">Sign in</button>
+    <button type="submit" class="ts-button button-block">Sign in</button>
   </form>
 </main>
 {% endblock %}

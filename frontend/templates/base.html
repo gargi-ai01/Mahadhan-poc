@@ -3,20 +3,17 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <title>{% block title %}Mahadhan Invoice Rewards{% endblock %}</title>
+    <title>{% block title %}Mahadhan rewards{% endblock %}</title>
     <meta
       name="description"
-      content="Claim Mahadhan fertilizer reward points by uploading your purchase invoice."
+      content="Claim Mahadhan reward points by uploading your fertilizer purchase invoice."
     />
-    <link rel="preconnect" href="https://fonts.googleapis.com" />
-    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-    <link
-      href="https://fonts.googleapis.com/css2?family=Fraunces:wght@500;600;700&family=IBM+Plex+Sans:wght@400;500;600&display=swap"
-      rel="stylesheet"
-    />
+    <meta name="theme-color" content="#f4f5f2" />
+    <link rel="stylesheet" href="/static/font.css" />
     <link rel="stylesheet" href="/static/styles.css" />
   </head>
   <body>
+    <a class="skip-link" href="#main">Skip to content</a>
     {% block content %}{% endblock %}
     {% block scripts %}{% endblock %}
   </body>
