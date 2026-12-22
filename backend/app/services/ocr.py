@@ -49,9 +49,29 @@ def stub_extract(*, file_name: str, file_size: int) -> ExtractedInvoice:
         "invoiceDate": datetime.now(timezone.utc).date().isoformat(),
         "provider": "stub",
     }
+    if any(tag in lower for tag in ("blank", "unreadable", "unvisible", "invisible")):
+        if "blank" in lower:
+            unreadable_reason = "Image is blank."
+        elif "unvisible" in lower or "invisible" in lower:
+            unreadable_reason = "Text is not visible."
+        else:
+            unreadable_reason = "Invoice is unreadable."
+        return ExtractedInvoice.model_validate(
+            {
+                "readable": False,
+                "unreadableReason": unreadable_reason,
+                "invoiceNumber": "",
+                "invoiceDate": "",
+                "dealerName": "",
+                "amount": 0,
+                "confidence": 0.15,
+                "lines": [],
+                "provider": "stub",
+            }
+        )
     if "reject" in lower or "invalid" in lower:
         line = {"productName": "Generic Fertilizer Mix", "quantity": 2, "amount": 500}
-        fields = {"dealerName": "Unknown Dealer", "confidence": 0.42}
+        fields = {"dealerName": "Unknown Dealer", "confidence": 0.90}
     elif "review" in lower or "blurry" in lower:
         line = {"productName": "Mahadhan NPK 50kg", "quantity": 2, "amount": 3200}
         fields = {"dealerName": "Shree Agro Agency", "confidence": 0.55}
@@ -140,16 +160,19 @@ def extract_invoice(
         return gemini_extract(
             client, mime_type=mime_type, data=data, repair_retries=repair_retries
         )
-    except UpstreamError:
-        # shortcut: the fallback reuses stub fields so the case still lands on the
-        # dashboard; admins must check the image itself. Replace with an explicit
-        # "unread" state once business rules for unreadable invoices exist.
+    except (UpstreamError, OutputParseError):
+        # shortcut: the fallback routes unreadable/failed reads to manual review so
+        # admins can inspect the image itself instead of failing the farmer's upload.
         logger.warning("Gemini extraction failed; using fallback for manual review", exc_info=True)
-        stub = stub_extract(file_name=file_name, file_size=len(data))
-        return stub.model_copy(
-            update={
-                "provider": "fallback",
-                "confidence": min(stub.confidence, FALLBACK_MAX_CONFIDENCE),
-                "dealerName": f"{stub.dealerName} (OCR fallback)",
-            }
+        return ExtractedInvoice(
+            readable=False,
+            unreadableReason="OCR service could not read the image.",
+            invoiceNumber="",
+            invoiceDate="",
+            dealerName="Unreadable (OCR fallback)",
+            amount=0,
+            confidence=min(0.25, FALLBACK_MAX_CONFIDENCE),
+            lines=[],
+            provider="fallback",
+            prompt_version=invoice_extraction.PROMPT_VERSION,
         )

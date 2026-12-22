@@ -98,10 +98,8 @@ def decide(*, confidence: float, threshold: float, signals: list[FraudSignal]) -
     if hard:
         return Decision(SubmissionStatus.REJECTED, hard.message)
 
-    reasons: list[str] = []
-    if confidence < threshold:
-        reasons.append(f"AI confidence is below the approval threshold ({threshold}).")
-    reasons.extend(signal.message for signal in signals if signal.severity == "review")
-    if reasons:
-        return Decision(SubmissionStatus.MANUAL_REVIEW, " ".join(reasons))
+    reasons: list[str] = [signal.message for signal in signals if signal.severity == "review"]
+    if confidence < threshold or reasons:
+        reason = " ".join(reasons) if reasons else "Low confidence score."
+        return Decision(SubmissionStatus.MANUAL_REVIEW, reason)
     return Decision(SubmissionStatus.APPROVED)

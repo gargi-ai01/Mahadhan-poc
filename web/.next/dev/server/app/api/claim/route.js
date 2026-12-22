@@ -1,0 +1,10 @@
+var R=require("../../../chunks/[turbopack]_runtime.js")("server/app/api/claim/route.js")
+R.c("server/chunks/node_modules_next_1y_kcdva1nt2x._.js")
+R.c("server/chunks/node_modules_zod_v4_classic_14z6rr5of45_n._.js")
+R.c("server/chunks/node_modules_zod_v4_core_1sexnat996zri._.js")
+R.c("server/chunks/node_modules_zod_v4_locales_00zm1119lhs4x._.js")
+R.c("server/chunks/[root-of-the-server]__1me_uh52w1h70._.js")
+R.c("server/chunks/[root-of-the-server]__06_0e8p61aof7._.js")
+R.c("server/chunks/_next-internal_server_app_api_claim_route_actions_mjs_0z4uu-lww_v12._.js")
+R.m("[project]/node_modules/next/dist/esm/build/templates/app-route.js { INNER_APP_ROUTE => \"[project]/src/app/api/claim/route.ts [app-route] (ecmascript)\" } [app-route] (ecmascript)")
+module.exports=R.m("[project]/node_modules/next/dist/esm/build/templates/app-route.js { INNER_APP_ROUTE => \"[project]/src/app/api/claim/route.ts [app-route] (ecmascript)\" } [app-route] (ecmascript)").exports

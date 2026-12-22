@@ -1,0 +1,18 @@
+{
+  "/_global-error/page": "app/_global-error/page.js",
+  "/_not-found/page": "app/_not-found/page.js",
+  "/admin/login/page": "app/admin/login/page.js",
+  "/admin/page": "app/admin/page.js",
+  "/admin/submissions/[id]/page": "app/admin/submissions/[id]/page.js",
+  "/api/admin/login/route": "app/api/admin/login/route.js",
+  "/api/admin/logout/route": "app/api/admin/logout/route.js",
+  "/api/admin/submissions/[id]/review/route": "app/api/admin/submissions/[id]/review/route.js",
+  "/api/claim/route": "app/api/claim/route.js",
+  "/api/otp/send/route": "app/api/otp/send/route.js",
+  "/api/otp/verify/route": "app/api/otp/verify/route.js",
+  "/api/uploads/[...path]/route": "app/api/uploads/[...path]/route.js",
+  "/api/whatsapp/webhook/route": "app/api/whatsapp/webhook/route.js",
+  "/claim/page": "app/claim/page.js",
+  "/favicon.ico/route": "app/favicon.ico/route.js",
+  "/page": "app/page.js"
+}

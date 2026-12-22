@@ -4,7 +4,8 @@ from __future__ import annotations
 from fastapi import APIRouter, Depends, File, Form, UploadFile
 from sqlalchemy.orm import Session
 
-from app.api.deps import get_claim_dependencies, get_db
+from app.api.deps import get_claim_dependencies, get_db, get_settings
+from app.core.config import Settings
 from app.core.errors import InputError, PayloadTooLargeError
 from app.schemas.claims import (
     MOBILE_MAX,
@@ -14,8 +15,18 @@ from app.schemas.claims import (
     TAG_MAX,
     ClaimInput,
     ClaimResponse,
+    ClaimStatusResponse,
 )
-from app.services.claims import ClaimDependencies, InvoiceUpload, submit_claim, to_claim_result
+from app.schemas.otp import OtpVerifyRequest
+from app.services import otp
+from app.services.claims import (
+    ClaimDependencies,
+    InvoiceUpload,
+    list_claims_for_mobile,
+    submit_claim,
+    to_claim_result,
+    to_claim_status_item,
+)
 
 router = APIRouter(prefix="/api/v1", tags=["claims"])
 
@@ -38,7 +49,7 @@ def create_claim(
     db: Session = Depends(get_db),
     deps: ClaimDependencies = Depends(get_claim_dependencies),
 ) -> ClaimResponse:
-    """Submit an invoice claim: verify mobile, read the invoice, decide, credit."""
+    """Submit an invoice claim: accept mobile, read the invoice, decide, credit."""
     if invoice is None or not invoice.filename:
         raise InputError("Upload a clear photo or PDF of the invoice.")
     limit = deps.settings.max_upload_bytes
@@ -59,3 +70,18 @@ def create_claim(
     upload = InvoiceUpload(data=data, file_name=invoice.filename, content_type=invoice.content_type)
     submission = submit_claim(db, claim, upload, deps)
     return ClaimResponse(submission=to_claim_result(submission))
+
+
+@router.post("/claims/status", response_model=ClaimStatusResponse)
+def check_claim_status(
+    body: OtpVerifyRequest,
+    db: Session = Depends(get_db),
+    settings: Settings = Depends(get_settings),
+) -> ClaimStatusResponse:
+    """Verify mobile OTP and return all invoice claims for that mobile."""
+    mobile = otp.verify_otp(db, body.mobile, body.code, settings=settings)
+    submissions = list_claims_for_mobile(db, mobile)
+    return ClaimStatusResponse(
+        mobile=mobile,
+        claims=[to_claim_status_item(sub) for sub in submissions],
+    )

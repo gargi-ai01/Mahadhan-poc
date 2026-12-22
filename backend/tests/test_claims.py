@@ -42,7 +42,7 @@ from app.core.errors import UpstreamError  # noqa: E402
 from app.core.templating import format_datetime  # noqa: E402
 from app.main import app  # noqa: E402
 from app.models import AuditEvent, Invoice, Reward  # noqa: E402
-from app.schemas.ocr import ExtractedInvoice  # noqa: E402
+from app.schemas.ocr import UNREADABLE_MAX_CONFIDENCE, ExtractedInvoice, InvoiceFields  # noqa: E402
 from app.services import fraud, whatsapp  # noqa: E402
 from app.services.admin_auth import LOGIN_FAILED  # noqa: E402
 from app.services.fraud import FraudSignal  # noqa: E402
@@ -109,20 +109,18 @@ class ClaimApiTests(unittest.TestCase):
         self.assertEqual(result["submission"]["status"], "CREDITED")
         self.assertTrue(result["submission"]["transactionId"].startswith("MDH-"))
 
-    def test_small_file_signal_holds_claim_for_review(self) -> None:
-        result = self.claim(size=500)  # FILE_TOO_SMALL is a review signal
-        self.assertEqual(result["submission"]["status"], "MANUAL_REVIEW")
-        self.assertIsNone(result["submission"]["transactionId"])
-        self.assertIn("unusually small", result["submission"]["rejectionReason"])
+    def test_small_file_is_not_held_for_review(self) -> None:
+        result = self.claim(size=500)
+        self.assertEqual(result["submission"]["status"], "CREDITED")
 
-    def test_unknown_region_pin_holds_claim_for_review(self) -> None:
+    def test_any_valid_pin_is_credited(self) -> None:
         result = self.claim(pin="990001")
-        self.assertEqual(result["submission"]["status"], "MANUAL_REVIEW")
+        self.assertEqual(result["submission"]["status"], "CREDITED")
 
-    def test_rapid_resubmits_hold_third_claim(self) -> None:
+    def test_rapid_resubmits_are_not_held_for_review(self) -> None:
         mobile = new_mobile()
         statuses = [self.claim(mobile=mobile)["submission"]["status"] for _ in range(3)]
-        self.assertEqual(statuses, ["CREDITED", "CREDITED", "MANUAL_REVIEW"])
+        self.assertEqual(statuses, ["CREDITED", "CREDITED", "CREDITED"])
 
     def test_decide_precedence(self) -> None:
         review = FraudSignal("X", "review", "check me")
@@ -153,6 +151,135 @@ class ClaimApiTests(unittest.TestCase):
         self.assertEqual([s.code for s in outcome.fraud_signals], [])
         self.assertEqual(outcome.decision.status, "APPROVED")
         self.assertEqual(outcome.points, 100)
+
+    def test_blank_and_unreadable_invoices_go_to_manual_review_with_low_confidence(self) -> None:
+        first = self.claim(name="blank-invoice")["submission"]
+        second = self.claim(name="unreadable-invoice")["submission"]
+        self.assertIn("Image is blank.", first["rejectionReason"])
+        self.assertIn("Invoice is unreadable.", second["rejectionReason"])
+        for case in (first, second):
+            self.assertEqual(case["status"], "MANUAL_REVIEW")
+            self.assertEqual(case["points"], 0)
+            self.assertLessEqual(case["confidence"], UNREADABLE_MAX_CONFIDENCE)
+            self.assertIsNone(case["transactionId"])
+
+    def test_unreadable_schema_caps_confidence(self) -> None:
+        fields = InvoiceFields.model_validate({"readable": False, "confidence": 0.95})
+        self.assertFalse(fields.readable)
+        self.assertLessEqual(fields.confidence, UNREADABLE_MAX_CONFIDENCE)
+
+    def test_low_confidence_no_eligible_lines_goes_to_manual_review(self) -> None:
+        extracted = ExtractedInvoice(
+            invoiceNumber="BLUR-1", invoiceDate="2026-12-01", dealerName="Dealer",
+            amount=500, confidence=0.45, provider="gemini", readable=True,
+            lines=[{"productName": "Unclear Text", "quantity": 1, "amount": 500}],
+        )
+        with SessionLocal() as db:
+            outcome = validate_extracted_invoice(
+                db, extracted, submission_id="none", mobile=new_mobile(), pin_code="411001",
+                file_size=5000, settings=get_settings(),
+            )
+        self.assertEqual(outcome.decision.status, "MANUAL_REVIEW")
+
+    def test_high_confidence_invoice_without_sku_match_is_approved(self) -> None:
+        extracted = ExtractedInvoice(
+            invoiceNumber="OTHER-1", invoiceDate="2026-12-01", dealerName="Dealer",
+            amount=500, confidence=0.92, provider="gemini", readable=True,
+            lines=[{"productName": "Other Brand Potash", "quantity": 1, "amount": 500}],
+        )
+        with SessionLocal() as db:
+            outcome = validate_extracted_invoice(
+                db, extracted, submission_id="none", mobile=new_mobile(), pin_code="411001",
+                file_size=5000, settings=get_settings(),
+            )
+        self.assertEqual(outcome.decision.status, "APPROVED")
+        self.assertEqual(outcome.points, 20)
+
+    def test_gst_tax_plus_line_taxable_values_not_a_mismatch(self) -> None:
+        extracted = ExtractedInvoice(
+            invoiceNumber="GST-3425-26", invoiceDate="2025-07-23",
+            dealerName="Gujarat Freight Tools", amount=4490.0, taxAmount=684.90,
+            confidence=0.95, provider="gemini", readable=True,
+            lines=[
+                {"productName": "Bosch Tool Kit", "quantity": 1, "amount": 2535.0},
+                {"productName": "Taparia Tool Kit", "quantity": 1, "amount": 1270.0},
+            ],
+        )
+        with SessionLocal() as db:
+            outcome = validate_extracted_invoice(
+                db, extracted, submission_id="none", mobile=new_mobile(), pin_code="411001",
+                file_size=5000, settings=get_settings(),
+            )
+        self.assertEqual([s.code for s in outcome.fraud_signals], [])
+        self.assertEqual(outcome.decision.status, "APPROVED")
+
+    def test_discount_and_tax_with_roundoff_not_a_mismatch(self) -> None:
+        extracted = ExtractedInvoice(
+            invoiceNumber="0000054", invoiceDate="2022-01-22",
+            dealerName="MARG ERP LTD", amount=282.0, taxAmount=30.24, discountAmount=28.0,
+            confidence=0.90, provider="gemini", readable=True,
+            lines=[
+                {"productName": "4 ALL CAP", "quantity": 1, "amount": 140.0},
+                {"productName": "4 ALL CAP", "quantity": 1, "amount": 140.0},
+            ],
+        )
+        with SessionLocal() as db:
+            outcome = validate_extracted_invoice(
+                db, extracted, submission_id="none", mobile=new_mobile(), pin_code="411001",
+                file_size=5000, settings=get_settings(),
+            )
+        self.assertEqual([s.code for s in outcome.fraud_signals], [])
+        self.assertEqual(outcome.decision.status, "APPROVED")
+
+    def test_duplicate_invoice_goes_to_manual_review_with_reason(self) -> None:
+        first = self.claim(name="dup-check", size=1234)["submission"]
+        self.assertEqual(first["status"], "CREDITED")
+
+        # Same invoice number (same stub seed from identical name/size) goes to MANUAL_REVIEW
+        response = self.client.post(
+            "/api/v1/claims",
+            data={"farmerName": "Test Farmer", "pinCode": "411001", "mobile": new_mobile()},
+            files={"invoice": ("dup-check-same.jpg", b"x" * 1234, "image/jpeg")},
+        )
+        # Force identical invoice number via validate_extracted_invoice
+        extracted = ExtractedInvoice(
+            invoiceNumber=first["invoiceNumber"], invoiceDate="2026-12-01",
+            dealerName="Dealer", amount=2400, confidence=0.95, provider="stub",
+            lines=[{"productName": "Mahadhan Urea 45kg", "quantity": 4, "amount": 2400}],
+        )
+        with SessionLocal() as db:
+            outcome = validate_extracted_invoice(
+                db, extracted, submission_id="second-sub", mobile=new_mobile(), pin_code="411001",
+                file_size=5000, settings=get_settings(),
+            )
+        self.assertEqual(outcome.decision.status, "MANUAL_REVIEW")
+        self.assertIn("Duplicate invoice", outcome.decision.reason)
+        self.assertIn(first["id"], outcome.decision.reason)
+        self.assertIsNotNone(outcome.duplicate_of_id)
+        self.assertEqual(response.status_code, 200)
+
+    def test_check_claim_status_requires_otp_and_returns_claims(self) -> None:
+        mobile = new_mobile()
+        created = self.claim(name="blank-invoice", mobile=mobile)["submission"]
+        self.assertEqual(created["status"], "MANUAL_REVIEW")
+
+        # Without sending OTP first
+        no_otp = self.client.post("/api/v1/claims/status", json={"mobile": mobile, "code": "123456"})
+        self.assertEqual(no_otp.status_code, 422)
+
+        # Send OTP, wrong code fails, right code returns claims
+        self.client.post("/api/v1/otp/send", json={"mobile": mobile})
+        wrong = self.client.post("/api/v1/claims/status", json={"mobile": mobile, "code": "000000"})
+        self.assertEqual(wrong.status_code, 422)
+
+        ok = self.client.post("/api/v1/claims/status", json={"mobile": mobile, "code": "123456"})
+        self.assertEqual(ok.status_code, 200, ok.text)
+        body = ok.json()
+        self.assertTrue(body["ok"])
+        self.assertEqual(len(body["claims"]), 1)
+        self.assertEqual(body["claims"][0]["id"], created["id"])
+        self.assertEqual(body["claims"][0]["status"], "MANUAL_REVIEW")
+        self.assertEqual(self.client.get("/status").status_code, 200)
 
     # admin review ----------------------------------------------------------
 

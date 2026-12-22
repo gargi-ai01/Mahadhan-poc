@@ -1,275 +1,529 @@
 {% extends "base.html" %}
-{% block title %}Claims · Mahadhan admin{% endblock %}
+{% block title %}Reviews · Mahadhan admin{% endblock %}
 {% block content %}
-{% include "_admin_bar.html" %}
-<main id="main" class="workspace">
-  <div class="workspace-head">
-    <div>
-      <h1>Invoice pipeline</h1>
-      <p>
-        {{ d.queue | length }} {{ "case needs" if d.queue | length == 1 else "cases need" }} a decision
-        · {{ d.total }} claims in total
-      </p>
-    </div>
-    <a href="/claim?source=whatsapp" class="button">Open claim page</a>
-  </div>
+{% set needs_review = d.status_counts.get("MANUAL_REVIEW", 0) %}
+{% set credit_failed = d.status_counts.get("CREDIT_FAILED", 0) %}
+{% set credited = d.status_counts.get("CREDITED", 0) %}
+{% set rejected = d.status_counts.get("REJECTED", 0) %}
+{% set total_claims = d.total if d.total > 0 else 1 %}
+{% set pct_credited = (credited * 100 / total_claims) | round(1) %}
+{% set pct_review = (needs_review * 100 / total_claims) | round(1) %}
+{% set pct_failed = (credit_failed * 100 / total_claims) | round(1) %}
+{% set avg_conf_pct = ((d.avg_confidence * 100) | round | int) if d.avg_confidence is not none else 0 %}
+<div class="admin-app">
+  {% include "_admin_bar.html" %}
+  <div class="admin-body">
+    <main
+      id="main"
+      class="admin-main"
+      data-admin-shell
+      data-sub-review="{{ d.queue | length }} {{ 'case needs' if d.queue | length == 1 else 'cases need' }} a decision · {{ d.total }} claims in total"
+      data-sub-claims="Latest {{ d.submissions | length }} claims. Filter by status or search."
+      data-sub-figures="All claims to date. Value and points count credited claims only."
+      data-sub-influencers="Ranked by points credited from their link."
+      data-sub-outbox="Logged here until the WhatsApp provider is connected."
+    >
+      <header class="admin-page-head">
+        <div>
+          <p class="admin-breadcrumb">Dashboard / Overview</p>
+          <h1 id="admin-view-title">Overview</h1>
+          <p id="admin-view-sub">
+            {{ d.queue | length }} {{ "case needs" if d.queue | length == 1 else "cases need" }} a decision
+            · {{ d.total }} claims in total
+          </p>
+        </div>
+        <div class="admin-head-actions">
+          <a href="/" class="button">Main Dashboard</a>
+          <a href="#claims" class="button" data-admin-nav="claims">All Claims</a>
+          {% if d.queue %}
+          <a href="/admin/submissions/{{ d.queue[0].id }}" class="admin-head-cta">Review Next Case</a>
+          {% endif %}
+        </div>
+      </header>
 
-  <section id="review" class="block" aria-labelledby="review-title">
-    <div class="block-head">
-      <h2 id="review-title">Needs a decision <span class="count">{{ d.queue | length }}</span></h2>
-      <p>Oldest first. Points are not credited until you approve.</p>
-    </div>
-    <div class="panel">
-      {% if d.queue %}
-      <ol class="queue">
-        {% for item in d.queue %}
-        <li>
-          <a href="/admin/submissions/{{ item.id }}">
-            <span class="queue-main">
-              <span class="queue-name">{{ item.farmer_name }}</span>
-              <span class="queue-meta">
-                <span>{{ item.invoice.invoice_number if item.invoice and item.invoice.invoice_number else "No invoice number" }}</span>
-                <span>{{ item.points_calculated or 0 }} points</span>
-                <span>{{ item.created_at | dt }}</span>
-              </span>
-            </span>
-            <span class="{{ item.status | status_class }}">{{ item.status | status_label }}</span>
-            <span class="queue-reason">{{ item.rejection_reason or "Waiting for review." }}</span>
-          </a>
-        </li>
-        {% endfor %}
-      </ol>
-      {% else %}
-      <p class="empty">Nothing to review. Invoices flagged by the checks will appear here.</p>
-      {% endif %}
-    </div>
-  </section>
+      <div id="review" class="admin-view admin-overview-shell" data-admin-view="review">
+        <div class="admin-overview-main">
+          <section class="admin-kpi-grid" aria-label="Pipeline summary">
+            <article class="admin-metric admin-metric-accent">
+              <p class="admin-metric-label"><span class="admin-dot admin-dot-green" aria-hidden="true"></span> Credited Value</p>
+              <p class="admin-metric-value">{{ d.credited_invoice_value | inr }}</p>
+              <p class="admin-metric-sub"><span class="admin-trend-up">{{ credited }} credited</span></p>
+            </article>
+            <article class="admin-metric">
+              <p class="admin-metric-label"><span class="admin-dot admin-dot-green" aria-hidden="true"></span> Points Credited</p>
+              <p class="admin-metric-value">{{ d.points_by_reward_status["CREDITED"] }}</p>
+              <p class="admin-metric-sub">{{ d.points_by_reward_status["PENDING"] }} pending</p>
+            </article>
+            <article class="admin-metric">
+              <p class="admin-metric-label"><span class="admin-dot admin-dot-amber" aria-hidden="true"></span> Avg. Confidence</p>
+              <p class="admin-metric-value">{% if d.avg_confidence is not none %}{{ avg_conf_pct }}%{% else %}—{% endif %}</p>
+              <div class="admin-mini-bar" aria-hidden="true"><span style="width: {{ avg_conf_pct }}%;"></span></div>
+            </article>
+            <article class="admin-metric">
+              <p class="admin-metric-label"><span class="admin-dot admin-dot-orange" aria-hidden="true"></span> Needs Review</p>
+              <p class="admin-metric-value">{{ needs_review }}</p>
+              <p class="admin-metric-sub"><span class="admin-trend-warn">{{ d.total }} total claims</span></p>
+            </article>
+          </section>
 
-  <section class="block" aria-labelledby="pipeline-title">
-    <h2 id="pipeline-title" class="sr-only">Claims by status</h2>
-    <dl class="panel pipeline">
-      {% for key in ["CREDITED", "MANUAL_REVIEW", "CREDIT_FAILED", "REJECTED"] %}
-      <div>
-        <dt><span class="{{ key | status_class }}">{{ key | status_label }}</span></dt>
-        <dd>{{ d.status_counts.get(key, 0) }}</dd>
-      </div>
-      {% endfor %}
-    </dl>
-  </section>
+          <section class="admin-charts-row" aria-label="Claims analytics">
+            <article class="admin-panel admin-donut-card">
+              <div class="admin-panel-head">
+                <div>
+                  <h2>Claims Overview</h2>
+                  <p>Breakdown across all {{ d.total }} submissions</p>
+                </div>
+              </div>
+              <div class="admin-donut-wrap">
+                <div class="admin-donut" role="img" aria-label="Claims breakdown donut chart">
+                  <svg viewBox="0 0 120 120">
+                    <circle cx="60" cy="60" r="44" fill="none" stroke="#edf2ee" stroke-width="14"/>
+                    <circle cx="60" cy="60" r="44" fill="none" stroke="#2f9e4f" stroke-width="14"
+                      stroke-dasharray="{{ (pct_credited * 2.7646) | round(2) }} 276.46"
+                      stroke-dashoffset="0" transform="rotate(-90 60 60)"/>
+                    <circle cx="60" cy="60" r="44" fill="none" stroke="#f08a1a" stroke-width="14"
+                      stroke-dasharray="{{ (pct_review * 2.7646) | round(2) }} 276.46"
+                      stroke-dashoffset="-{{ (pct_credited * 2.7646) | round(2) }}" transform="rotate(-90 60 60)"/>
+                    <circle cx="60" cy="60" r="44" fill="none" stroke="#c2410c" stroke-width="14"
+                      stroke-dasharray="{{ (pct_failed * 2.7646) | round(2) }} 276.46"
+                      stroke-dashoffset="-{{ ((pct_credited + pct_review) * 2.7646) | round(2) }}" transform="rotate(-90 60 60)"/>
+                  </svg>
+                  <div class="admin-donut-center">
+                    <strong>{{ d.total }}</strong>
+                    <span>Total</span>
+                  </div>
+                </div>
+                <div class="admin-donut-legend">
+                  <div>
+                    <span class="admin-dot admin-dot-green" aria-hidden="true"></span>
+                    <div><span class="legend-k">Credited</span><strong>{{ credited }}</strong></div>
+                  </div>
+                  <div>
+                    <span class="admin-dot admin-dot-orange" aria-hidden="true"></span>
+                    <div><span class="legend-k">Needs Review</span><strong>{{ needs_review }}</strong></div>
+                  </div>
+                  <div>
+                    <span class="admin-dot admin-dot-amber" aria-hidden="true"></span>
+                    <div><span class="legend-k">Credit Failed</span><strong>{{ credit_failed }}</strong></div>
+                  </div>
+                  <div>
+                    <span class="admin-dot admin-dot-muted" aria-hidden="true"></span>
+                    <div><span class="legend-k">Rejected</span><strong>{{ rejected }}</strong></div>
+                  </div>
+                </div>
+              </div>
+            </article>
 
-  <section id="claims" class="block" aria-labelledby="claims-title">
-    <div class="block-head">
-      <h2 id="claims-title">Latest claims <span class="count" id="claims-count">{{ d.submissions | length }}</span></h2>
-      <div class="filters" role="group" aria-label="Show claims by status">
-        <button type="button" data-filter="all" aria-pressed="true">All</button>
-        <button type="button" data-filter="MANUAL_REVIEW" aria-pressed="false">Needs review</button>
-        <button type="button" data-filter="CREDITED" aria-pressed="false">Credited</button>
-        <button type="button" data-filter="REJECTED" aria-pressed="false">Rejected</button>
-        <button type="button" data-filter="CREDIT_FAILED" aria-pressed="false">Credit failed</button>
-      </div>
-    </div>
-    <div class="panel table-wrap">
-      <table id="claims-table">
-        <thead>
-          <tr>
-            <th scope="col">Farmer</th>
-            <th scope="col" class="col-extra">Source</th>
-            <th scope="col" class="col-extra">Invoice</th>
-            <th scope="col" class="num">Amount</th>
-            <th scope="col" class="num">Points</th>
-            <th scope="col">Status</th>
-            <th scope="col" class="col-extra">Submitted</th>
-          </tr>
-        </thead>
-        <tbody>
-          {% for item in d.submissions %}
-          <tr data-status="{{ item.status }}">
-            <td>
-              <a class="row-link" href="/admin/submissions/{{ item.id }}">{{ item.farmer_name }}</a>
-              <div class="cell-sub tnum">{{ item.mobile }}</div>
-            </td>
-            <td class="col-extra">
-              {{ item.channel | channel_label }}
-              {% if item.referral_id %}<div class="cell-sub">{{ item.referral_id }}</div>{% endif %}
-            </td>
-            <td class="tnum col-extra">{{ item.invoice.invoice_number if item.invoice and item.invoice.invoice_number else "—" }}</td>
-            <td class="num">{{ (item.invoice.amount if item.invoice else none) | inr }}</td>
-            <td class="num">{{ item.points_calculated if item.points_calculated is not none else "—" }}</td>
-            <td><span class="{{ item.status | status_class }}">{{ item.status | status_label }}</span></td>
-            <td class="tnum col-extra"><span class="cell-sub">{{ item.created_at | dt }}</span></td>
-          </tr>
-          {% else %}
-          <tr>
-            <td colspan="7" class="empty">
-              No claims yet. Open the claim page and submit a test invoice.
-            </td>
-          </tr>
-          {% endfor %}
-          <tr id="claims-none" hidden>
-            <td colspan="7" class="empty">No claims with this status among the latest {{ d.submissions | length }}.</td>
-          </tr>
-        </tbody>
-      </table>
-    </div>
-  </section>
+            <div class="admin-right-stack">
+              <div class="admin-mini-pair">
+                <article class="admin-panel admin-mini-stat">
+                  <span class="admin-mini-k">Farmers</span>
+                  <strong>{{ d.unique_farmers }}</strong>
+                  <span class="admin-mini-s">{{ d.repeat_farmers }} repeat</span>
+                </article>
+                <article class="admin-panel admin-mini-stat">
+                  <span class="admin-mini-k">Queue Value</span>
+                  <strong>{{ d.queue_invoice_value | inr }}</strong>
+                  <span class="admin-mini-s">{{ d.queue | length }} waiting</span>
+                </article>
+              </div>
+              <article class="admin-panel admin-spark-card">
+                <div class="admin-spark-head">
+                  <div>
+                    <span class="admin-mini-k">Credited Invoice Value</span>
+                    <strong class="admin-spark-val">{{ d.credited_invoice_value | inr }}</strong>
+                  </div>
+                  <span class="admin-pill">Live</span>
+                </div>
+                <svg class="admin-spark-svg" viewBox="0 0 260 72" preserveAspectRatio="none" aria-hidden="true">
+                  <defs>
+                    <linearGradient id="mahadhanArea" x1="0" y1="0" x2="0" y2="1">
+                      <stop offset="0%" stop-color="#2f9e4f" stop-opacity="0.32"/>
+                      <stop offset="100%" stop-color="#2f9e4f" stop-opacity="0.02"/>
+                    </linearGradient>
+                  </defs>
+                  <path d="M0 58 C35 50, 55 34, 85 40 C115 46, 135 18, 170 26 C205 34, 230 14, 260 8 L260 72 L0 72 Z" fill="url(#mahadhanArea)"/>
+                  <path d="M0 58 C35 50, 55 34, 85 40 C115 46, 135 18, 170 26 C205 34, 230 14, 260 8" fill="none" stroke="#2f9e4f" stroke-width="2.5" stroke-linecap="round"/>
+                </svg>
+              </article>
+            </div>
+          </section>
 
-  <section id="figures" class="block" aria-labelledby="figures-title">
-    <div class="block-head">
-      <h2 id="figures-title">Figures</h2>
-      <p>All claims to date. Value and points count credited claims only.</p>
-    </div>
-    <dl class="panel figures">
-      <div>
-        <dt>Farmers</dt>
-        <dd>{{ d.unique_farmers }} <span class="sub">{{ d.repeat_farmers }} came back</span></dd>
-      </div>
-      <div>
-        <dt>Credited invoice value</dt>
-        <dd>{{ d.credited_invoice_value | inr }}</dd>
-      </div>
-      <div>
-        <dt>Points credited</dt>
-        <dd>{{ d.points_by_reward_status["CREDITED"] }}</dd>
-        <dd class="sub">
-          {{ d.points_by_reward_status["PENDING"] }} pending ·
-          {{ d.points_by_reward_status["FAILED"] }} failed ·
-          {{ d.points_by_reward_status["BLOCKED"] }} blocked
-        </dd>
-      </div>
-      <div>
-        <dt>Exceptions</dt>
-        <dd>{{ d.duplicates + d.low_confidence + d.fraud_flagged }}</dd>
-        <dd class="sub">
-          {{ d.duplicates }} duplicate · {{ d.low_confidence }} hard to read ·
-          {{ d.fraud_flagged }} flagged by checks
-        </dd>
-      </div>
-    </dl>
+          <section class="admin-bottom-row" aria-label="Decision queue and highlight">
+            <section class="admin-panel" aria-labelledby="review-title">
+              <div class="admin-panel-head">
+                <div>
+                  <h2 id="review-title">Needs a decision <span class="count">{{ d.queue | length }}</span></h2>
+                  <p>Oldest first. Points are not credited until you approve.</p>
+                </div>
+                {% if d.queue | length > 4 %}
+                <a href="?status=MANUAL_REVIEW#claims" class="admin-view-all">View all ({{ d.queue | length }})</a>
+                {% endif %}
+              </div>
+              {% if d.queue %}
+              <ol class="admin-queue admin-queue-compact">
+                {% for item in d.queue[:3] %}
+                <li>
+                  <a href="/admin/submissions/{{ item.id }}">
+                    <span class="admin-queue-main">
+                      <span class="admin-queue-name">{{ item.farmer_name }}</span>
+                      <span class="admin-queue-meta">
+                        <span>{{ item.invoice.invoice_number if item.invoice and item.invoice.invoice_number else "No invoice #" }}</span>
+                        <span>{{ item.points_calculated or 0 }} pts</span>
+                      </span>
+                    </span>
+                    <span class="{{ item.status | status_class }}">{{ item.status | status_label }}</span>
+                  </a>
+                </li>
+                {% endfor %}
+              </ol>
+              {% else %}
+              <p class="empty">Nothing to review. Invoices flagged by the checks will appear here.</p>
+              {% endif %}
+            </section>
 
-    <div class="split">
-      <div class="block">
-        <h3>Products on credited invoices</h3>
-        <div class="panel table-wrap">
-          <table>
+            <aside class="admin-highlight">
+              <span class="admin-highlight-tag">Mahadhan Rewards</span>
+              <h3>{{ d.queue | length }} {{ "case" if d.queue | length == 1 else "cases" }} awaiting review</h3>
+              <p>Verify uploaded bills side-by-side with extracted OCR fields before crediting points.</p>
+              {% if d.queue %}
+              <a href="/admin/submissions/{{ d.queue[0].id }}" class="admin-highlight-btn">Start Reviewing</a>
+              {% else %}
+              <a href="#claims" class="admin-highlight-btn" data-admin-nav="claims">Browse All Claims</a>
+              {% endif %}
+            </aside>
+          </section>
+        </div>
+
+        <aside class="admin-rail" aria-label="Alerts, activity, and influencers">
+          <section class="admin-panel admin-rail-card">
+            <h2>Notifications</h2>
+            <ul class="admin-rail-list">
+              <li>
+                <span class="admin-rail-ico is-orange" aria-hidden="true">!</span>
+                <div>
+                  <strong>{{ needs_review }} {{ "claim" if needs_review == 1 else "claims" }} need review</strong>
+                  <span>Manual verification queue</span>
+                </div>
+              </li>
+              <li>
+                <span class="admin-rail-ico is-amber" aria-hidden="true">×</span>
+                <div>
+                  <strong>{{ d.duplicates }} duplicate {{ "invoice" if d.duplicates == 1 else "invoices" }}</strong>
+                  <span>Flagged for duplicate check</span>
+                </div>
+              </li>
+              <li>
+                <span class="admin-rail-ico is-green" aria-hidden="true">✓</span>
+                <div>
+                  <strong>{{ d.low_confidence }} low confidence reads</strong>
+                  <span>Below {{ (0.7 * 100) | int }}% OCR threshold</span>
+                </div>
+              </li>
+            </ul>
+          </section>
+
+          <section class="admin-panel admin-rail-card">
+            <h2>Recent Activity</h2>
+            <ul class="admin-rail-list">
+              {% for item in d.submissions[:4] %}
+              <li>
+                <a class="admin-rail-link" href="/admin/submissions/{{ item.id }}">
+                  <span class="admin-dot {% if item.status == 'CREDITED' %}admin-dot-green{% elif item.status == 'MANUAL_REVIEW' %}admin-dot-orange{% else %}admin-dot-amber{% endif %}" aria-hidden="true"></span>
+                  <div>
+                    <strong>{{ item.farmer_name }}</strong>
+                    <span>{{ item.status | status_label }} · {{ item.created_at | dt }}</span>
+                  </div>
+                </a>
+              </li>
+              {% else %}
+              <li class="empty">No recent activity.</li>
+              {% endfor %}
+            </ul>
+          </section>
+
+          <section class="admin-panel admin-rail-card">
+            <h2>Top Influencers</h2>
+            <ul class="admin-rail-list">
+              {% for row in d.leaderboard[:4] %}
+              <li class="{% if loop.first %}is-featured{% endif %}">
+                <span class="admin-rank">#{{ loop.index }}</span>
+                <div>
+                  <strong>{{ row.name }}</strong>
+                  <span>{{ row.points }} pts · {{ row.credited }} credited</span>
+                </div>
+              </li>
+              {% else %}
+              <li class="empty">No active influencers.</li>
+              {% endfor %}
+            </ul>
+          </section>
+        </aside>
+      </div>
+
+      <section id="claims" class="admin-panel admin-view" data-admin-view="claims" aria-labelledby="claims-title" hidden>
+        <div class="admin-panel-head">
+          <div>
+            <h2 id="claims-title">Latest claims <span class="count" id="claims-count">{{ d.submissions | length }}</span></h2>
+          </div>
+        </div>
+
+        <div class="admin-toolbar">
+          <label class="admin-search">
+            <span class="sr-only">Search claims</span>
+            <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+              <circle cx="10.5" cy="10.5" r="6" fill="none" stroke="currentColor" stroke-width="1.8"/>
+              <path d="m15.2 15.2 4.3 4.3" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/>
+            </svg>
+            <input
+              id="claims-search"
+              type="search"
+              placeholder="Search farmer, invoice, or mobile…"
+              autocomplete="off"
+            />
+          </label>
+          <div class="filters" role="group" aria-label="Show claims by status">
+            <button type="button" data-filter="all" aria-pressed="true">All</button>
+            <button type="button" data-filter="MANUAL_REVIEW" aria-pressed="false">Needs review</button>
+            <button type="button" data-filter="CREDITED" aria-pressed="false">Credited</button>
+            <button type="button" data-filter="REJECTED" aria-pressed="false">Rejected</button>
+            <button type="button" data-filter="CREDIT_FAILED" aria-pressed="false">Credit failed</button>
+          </div>
+        </div>
+
+        <div class="table-wrap">
+          <table id="claims-table" class="admin-table">
             <thead>
               <tr>
-                <th scope="col">Product</th>
-                <th scope="col" class="num">Quantity</th>
-                <th scope="col" class="num">Value</th>
+                <th scope="col">Invoice</th>
+                <th scope="col">Farmer</th>
+                <th scope="col" class="col-extra">Source</th>
+                <th scope="col" class="num">Amount</th>
+                <th scope="col">Confidence</th>
+                <th scope="col">Status</th>
+                <th scope="col" class="col-extra">Submitted</th>
               </tr>
             </thead>
             <tbody>
-              {% for sku, quantity, value in d.product_mix %}
-              <tr>
-                <td>{{ sku }}</td>
-                <td class="num">{{ "%g" | format(quantity) }}</td>
-                <td class="num">{{ value | inr }}</td>
+              {% for item in d.submissions %}
+              {% set conf = item.invoice.confidence if item.invoice and item.invoice.confidence is not none else none %}
+              <tr
+                data-status="{{ item.status }}"
+                data-search="{{ item.farmer_name }} {{ item.mobile }} {{ item.invoice.invoice_number if item.invoice and item.invoice.invoice_number else '' }} {{ item.referral_id or '' }}"
+              >
+                <td>
+                  <a class="row-link" href="/admin/submissions/{{ item.id }}">
+                    {{ item.invoice.invoice_number if item.invoice and item.invoice.invoice_number else "No invoice number" }}
+                  </a>
+                  <div class="cell-sub">{{ item.points_calculated if item.points_calculated is not none else "—" }} pts</div>
+                </td>
+                <td>
+                  {{ item.farmer_name }}
+                  <div class="cell-sub tnum">{{ item.mobile }}</div>
+                </td>
+                <td class="col-extra">
+                  {{ item.channel | channel_label }}
+                  {% if item.referral_id %}<div class="cell-sub">{{ item.referral_id }}</div>{% endif %}
+                </td>
+                <td class="num">{{ (item.invoice.amount if item.invoice else none) | inr }}</td>
+                <td>
+                  {% if conf is not none %}
+                  <div class="admin-conf" title="{{ (conf * 100) | round | int }}%">
+                    <span class="admin-conf-bar" aria-hidden="true">
+                      <span
+                        class="admin-conf-fill{% if conf < 0.7 %} is-low{% endif %}"
+                        style="width: {{ (conf * 100) | round | int }}%;"
+                      ></span>
+                    </span>
+                    <span class="tnum">{{ (conf * 100) | round | int }}%</span>
+                  </div>
+                  {% else %}
+                  <span class="muted">—</span>
+                  {% endif %}
+                </td>
+                <td><span class="{{ item.status | status_class }}">{{ item.status | status_label }}</span></td>
+                <td class="tnum col-extra"><span class="cell-sub">{{ item.created_at | dt }}</span></td>
               </tr>
               {% else %}
-              <tr><td colspan="3" class="empty">No credited purchases yet.</td></tr>
+              <tr>
+                <td colspan="7" class="empty">
+                  No claims yet. Open the claim page and submit a test invoice.
+                </td>
+              </tr>
               {% endfor %}
+              <tr id="claims-none" hidden>
+                <td colspan="7" class="empty">No claims match this filter among the latest {{ d.submissions | length }}.</td>
+              </tr>
             </tbody>
           </table>
         </div>
-      </div>
-      <div class="block">
-        <h3>Farmers by PIN code</h3>
-        <div class="panel table-wrap">
-          <table>
+      </section>
+
+      <section id="figures" class="admin-panel admin-view" data-admin-view="figures" aria-labelledby="figures-title" hidden>
+        <div class="admin-panel-head">
+          <div>
+            <h2 id="figures-title">Figures</h2>
+            <p>All claims to date. Value and points count credited claims only.</p>
+          </div>
+        </div>
+        <dl class="admin-figures">
+          <div>
+            <dt>Farmers</dt>
+            <dd>{{ d.unique_farmers }} <span class="sub">{{ d.repeat_farmers }} came back</span></dd>
+          </div>
+          <div>
+            <dt>Credited invoice value</dt>
+            <dd>{{ d.credited_invoice_value | inr }}</dd>
+          </div>
+          <div>
+            <dt>Points credited</dt>
+            <dd>{{ d.points_by_reward_status["CREDITED"] }}</dd>
+            <dd class="sub">
+              {{ d.points_by_reward_status["PENDING"] }} pending ·
+              {{ d.points_by_reward_status["FAILED"] }} failed ·
+              {{ d.points_by_reward_status["BLOCKED"] }} blocked
+            </dd>
+          </div>
+          <div>
+            <dt>Exceptions</dt>
+            <dd>{{ d.duplicates + d.low_confidence + d.fraud_flagged }}</dd>
+            <dd class="sub">
+              {{ d.duplicates }} duplicate · {{ d.low_confidence }} hard to read ·
+              {{ d.fraud_flagged }} flagged by checks
+            </dd>
+          </div>
+        </dl>
+
+        <div class="split">
+          <div class="block">
+            <h3>Products on credited invoices</h3>
+            <div class="table-wrap">
+              <table class="admin-table">
+                <thead>
+                  <tr>
+                    <th scope="col">Product</th>
+                    <th scope="col" class="num">Quantity</th>
+                    <th scope="col" class="num">Value</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {% for sku, quantity, value in d.product_mix %}
+                  <tr>
+                    <td>{{ sku }}</td>
+                    <td class="num">{{ "%g" | format(quantity) }}</td>
+                    <td class="num">{{ value | inr }}</td>
+                  </tr>
+                  {% else %}
+                  <tr><td colspan="3" class="empty">No credited purchases yet.</td></tr>
+                  {% endfor %}
+                </tbody>
+              </table>
+            </div>
+          </div>
+          <div class="block">
+            <h3>Farmers by PIN code</h3>
+            <div class="table-wrap">
+              <table class="admin-table">
+                <thead>
+                  <tr>
+                    <th scope="col">PIN code</th>
+                    <th scope="col" class="num">Farmers</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {% for pin, farmers in d.top_pin_codes %}
+                  <tr>
+                    <td class="tnum">{{ pin }}</td>
+                    <td class="num">{{ farmers }}</td>
+                  </tr>
+                  {% else %}
+                  <tr><td colspan="2" class="empty">No claims yet.</td></tr>
+                  {% endfor %}
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <section id="influencers" class="admin-panel admin-view" data-admin-view="influencers" aria-labelledby="influencers-title" hidden>
+        <div class="admin-panel-head">
+          <div>
+            <h2 id="influencers-title">Influencers</h2>
+            <p>Ranked by points credited from their link.</p>
+          </div>
+        </div>
+        <div class="table-wrap">
+          <table class="admin-table">
             <thead>
               <tr>
-                <th scope="col">PIN code</th>
+                <th scope="col">Influencer</th>
+                <th scope="col" class="num">Link opens</th>
+                <th scope="col" class="num">Claims</th>
                 <th scope="col" class="num">Farmers</th>
+                <th scope="col" class="num">Credited</th>
+                <th scope="col" class="num">Invoice value</th>
+                <th scope="col" class="num">Points</th>
               </tr>
             </thead>
             <tbody>
-              {% for pin, farmers in d.top_pin_codes %}
+              {% for row in d.leaderboard %}
               <tr>
-                <td class="tnum">{{ pin }}</td>
-                <td class="num">{{ farmers }}</td>
+                <td>
+                  <span style="font-weight: 600;">{{ row.name }}</span>
+                  <div class="cell-sub"><a href="/claim?ref={{ row.referral_id }}">/claim?ref={{ row.referral_id }}</a></div>
+                </td>
+                <td class="num">{{ row.opens }}</td>
+                <td class="num">{{ row.submissions }}</td>
+                <td class="num">{{ row.unique_farmers }}</td>
+                <td class="num">{{ row.credited }}</td>
+                <td class="num">{{ row.invoice_value | inr }}</td>
+                <td class="num"><strong>{{ row.points }}</strong></td>
               </tr>
               {% else %}
-              <tr><td colspan="2" class="empty">No claims yet.</td></tr>
+              <tr><td colspan="7" class="empty">No active influencers.</td></tr>
               {% endfor %}
             </tbody>
           </table>
         </div>
-      </div>
-    </div>
-  </section>
+      </section>
 
-  <section id="influencers" class="block" aria-labelledby="influencers-title">
-    <div class="block-head">
-      <h2 id="influencers-title">Influencers</h2>
-      <p>Ranked by points credited from their link.</p>
-    </div>
-    <div class="panel table-wrap">
-      <table>
-        <thead>
-          <tr>
-            <th scope="col">Influencer</th>
-            <th scope="col" class="num">Link opens</th>
-            <th scope="col" class="num">Claims</th>
-            <th scope="col" class="num">Farmers</th>
-            <th scope="col" class="num">Credited</th>
-            <th scope="col" class="num">Invoice value</th>
-            <th scope="col" class="num">Points</th>
-          </tr>
-        </thead>
-        <tbody>
-          {% for row in d.leaderboard %}
-          <tr>
-            <td>
-              <span style="font-weight: 600;">{{ row.name }}</span>
-              <div class="cell-sub"><a href="/claim?ref={{ row.referral_id }}">/claim?ref={{ row.referral_id }}</a></div>
-            </td>
-            <td class="num">{{ row.opens }}</td>
-            <td class="num">{{ row.submissions }}</td>
-            <td class="num">{{ row.unique_farmers }}</td>
-            <td class="num">{{ row.credited }}</td>
-            <td class="num">{{ row.invoice_value | inr }}</td>
-            <td class="num"><strong>{{ row.points }}</strong></td>
-          </tr>
-          {% else %}
-          <tr><td colspan="7" class="empty">No active influencers.</td></tr>
-          {% endfor %}
-        </tbody>
-      </table>
-    </div>
-  </section>
-
-  <section id="outbox" class="block" aria-labelledby="outbox-title">
-    <div class="block-head">
-      <h2 id="outbox-title">WhatsApp outbox</h2>
-      <p>Logged here until the WhatsApp provider is connected.</p>
-    </div>
-    <div class="panel table-wrap">
-      <table>
-        <thead>
-          <tr>
-            <th scope="col">To</th>
-            <th scope="col">Message</th>
-            <th scope="col">State</th>
-            <th scope="col">When</th>
-          </tr>
-        </thead>
-        <tbody>
-          {% for msg in d.outbound %}
-          <tr>
-            <td class="tnum">{{ msg.to_mobile }}</td>
-            <td>{{ "Claim link" if msg.template_key == "welcome_claim_link" else ("Points credited" if msg.template_key == "reward_credit" else msg.template_key) }}</td>
-            <td>{{ msg.status | capitalize }}</td>
-            <td class="tnum"><span class="cell-sub">{{ msg.created_at | dt }}</span></td>
-          </tr>
-          {% else %}
-          <tr><td colspan="4" class="empty">No messages yet.</td></tr>
-          {% endfor %}
-        </tbody>
-      </table>
-    </div>
-  </section>
-</main>
+      <section id="outbox" class="admin-panel admin-view" data-admin-view="outbox" aria-labelledby="outbox-title" hidden>
+        <div class="admin-panel-head">
+          <div>
+            <h2 id="outbox-title">WhatsApp outbox</h2>
+            <p>Logged here until the WhatsApp provider is connected.</p>
+          </div>
+        </div>
+        <div class="table-wrap">
+          <table class="admin-table">
+            <thead>
+              <tr>
+                <th scope="col">To</th>
+                <th scope="col">Message</th>
+                <th scope="col">State</th>
+                <th scope="col">When</th>
+              </tr>
+            </thead>
+            <tbody>
+              {% for msg in d.outbound %}
+              <tr>
+                <td class="tnum">{{ msg.to_mobile }}</td>
+                <td>{{ "Claim link" if msg.template_key == "welcome_claim_link" else ("Points credited" if msg.template_key == "reward_credit" else msg.template_key) }}</td>
+                <td>{{ msg.status | capitalize }}</td>
+                <td class="tnum"><span class="cell-sub">{{ msg.created_at | dt }}</span></td>
+              </tr>
+              {% else %}
+              <tr><td colspan="4" class="empty">No messages yet.</td></tr>
+              {% endfor %}
+            </tbody>
+          </table>
+        </div>
+      </section>
+    </main>
+  </div>
+</div>
 {% endblock %}
 {% block scripts %}
-<script src="/static/admin.js"></script>
+<script src="/static/admin.js?v=2"></script>
 {% endblock %}

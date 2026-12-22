@@ -1,0 +1,131 @@
+{% extends "base.html" %}
+{% block title %}Check claim status · Mahadhan{% endblock %}
+{% block content %}
+<div class="claim-page">
+  <header class="claim-top">
+    <a class="landing-brand" href="/">
+      <svg class="landing-logo" viewBox="0 0 48 48" aria-hidden="true" focusable="false">
+        <path d="M24 40c0-12 8-20 20-22-2 12-10 20-20 22Z" fill="#2f9e4f"/>
+        <path d="M24 40c0-10-7-17-18-18 3 11 10 17 18 18Z" fill="#f08a1a"/>
+        <path d="M24 40V18" fill="none" stroke="#1f7a3a" stroke-width="2.2" stroke-linecap="round"/>
+      </svg>
+      <span class="landing-brand-text">
+        <span class="landing-brand-name">Mahadhan</span>
+        <span class="landing-brand-sub">rewards</span>
+      </span>
+    </a>
+    <a class="claim-arrival" href="/claim?source=whatsapp">Submit a new claim</a>
+  </header>
+
+  <main id="main" class="claim-layout">
+    <aside class="claim-aside" aria-label="About claim status">
+      <figure class="claim-aside-photo">
+        <img
+          src="/static/hero-farmer.jpg"
+          width="412"
+          height="250"
+          alt="A farmer in a green field holding a phone and giving a thumbs up"
+        />
+      </figure>
+      <ul class="claim-aside-points">
+        <li>
+          <span class="claim-aside-icon claim-aside-icon-orange" aria-hidden="true">
+            <svg viewBox="0 0 24 24" focusable="false">
+              <rect x="8" y="3.5" width="8" height="17" rx="2" fill="none" stroke="currentColor" stroke-width="1.8"/>
+              <path d="M11 17.8h2" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/>
+            </svg>
+          </span>
+          <span>
+            <strong>Verify with OTP</strong>
+            <span>using the mobile number on your claim.</span>
+          </span>
+        </li>
+        <li>
+          <span class="claim-aside-icon claim-aside-icon-green" aria-hidden="true">
+            <svg viewBox="0 0 24 24" focusable="false">
+              <circle cx="12" cy="12" r="8" fill="none" stroke="currentColor" stroke-width="1.8"/>
+              <path d="m8.4 12.2 2.4 2.4 4.8-5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
+            </svg>
+          </span>
+          <span>
+            <strong>Track Every Bill</strong>
+            <span>approved, under review, or rejected.</span>
+          </span>
+        </li>
+      </ul>
+    </aside>
+
+    <div class="claim-main">
+      <header class="claim-intro">
+        <h1>Check your <span>invoice claim</span> status</h1>
+        <p>
+          Enter the mobile number you used when submitting your bill, verify with OTP,
+          and view the status of your claims.
+        </p>
+      </header>
+
+      <form id="status-form" class="claim-card claim-form" novalidate>
+        <fieldset class="claim-group">
+          <legend>
+            <span class="claim-group-icon" aria-hidden="true">
+              <svg viewBox="0 0 24 24" focusable="false">
+                <rect x="8" y="3.5" width="8" height="17" rx="2" fill="none" stroke="currentColor" stroke-width="1.8"/>
+                <path d="M11 17.8h2" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/>
+              </svg>
+            </span>
+            Mobile verification
+          </legend>
+          <div class="status-form-row">
+            <div class="field">
+              <label for="status-mobile">Mobile number <span class="req" aria-hidden="true">*</span></label>
+              <input
+                id="status-mobile"
+                name="mobile"
+                type="tel"
+                inputmode="numeric"
+                autocomplete="tel-national"
+                pattern="[6-9][0-9]{9}"
+                maxlength="10"
+                placeholder="Enter 10 digit mobile number"
+                required
+              />
+            </div>
+            <button id="status-send-otp" type="button" class="button status-otp-btn">Send OTP</button>
+          </div>
+
+          <div id="status-otp-group" class="status-form-row" hidden>
+            <div class="field">
+              <label for="status-otp">Enter OTP <span class="req" aria-hidden="true">*</span></label>
+              <input
+                id="status-otp"
+                name="code"
+                type="text"
+                inputmode="numeric"
+                autocomplete="one-time-code"
+                maxlength="6"
+                placeholder="Enter 6 digit OTP"
+              />
+              <p id="status-otp-hint" class="hint" hidden></p>
+            </div>
+            <button id="status-check-btn" type="submit" class="claim-submit-btn status-check-btn">
+              Check Status
+              <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+                <path d="M5 12h12m0 0-4.5-4.5M17 12l-4.5 4.5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+              </svg>
+            </button>
+          </div>
+        </fieldset>
+
+        <p id="status-error" class="notice notice-error" role="alert" hidden></p>
+      </form>
+
+      <section id="status-results" class="claim-card status-results" hidden tabindex="-1" aria-live="polite"></section>
+    </div>
+  </main>
+
+  <div class="claim-waves" aria-hidden="true"></div>
+</div>
+{% endblock %}
+{% block scripts %}
+<script src="/static/status.js?v=2"></script>
+{% endblock %}

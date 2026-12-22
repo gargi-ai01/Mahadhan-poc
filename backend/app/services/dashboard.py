@@ -54,6 +54,8 @@ class DashboardData:
     duplicates: int
     low_confidence: int
     fraud_flagged: int
+    avg_confidence: float | None
+    queue_invoice_value: float
     leaderboard: list[LeaderboardRow]
     queue: list[Submission]  # cases waiting for an admin, oldest first
     submissions: list[Submission]
@@ -199,6 +201,14 @@ def build_dashboard(db: Session, settings: Settings) -> DashboardData:
     outbound = (
         db.query(OutboundMessage).order_by(OutboundMessage.created_at.desc()).limit(RECENT_MESSAGES).all()
     )
+    avg_confidence = db.query(func.avg(Invoice.confidence)).filter(Invoice.confidence.isnot(None)).scalar()
+    queue_invoice_value = float(
+        db.query(func.coalesce(func.sum(Invoice.amount), 0))
+        .join(Submission)
+        .filter(Submission.status.in_([status.value for status in DECIDABLE_STATUSES]))
+        .scalar()
+        or 0
+    )
     return DashboardData(
         status_counts=status_counts,
         total=sum(status_counts.values()),
@@ -211,6 +221,8 @@ def build_dashboard(db: Session, settings: Settings) -> DashboardData:
         duplicates=duplicates,
         low_confidence=low_confidence,
         fraud_flagged=flagged,
+        avg_confidence=float(avg_confidence) if avg_confidence is not None else None,
+        queue_invoice_value=queue_invoice_value,
         leaderboard=_leaderboard(db),
         queue=queue,
         submissions=submissions,

@@ -43,3 +43,23 @@ class ClaimResult(ApiModel):
 class ClaimResponse(ApiModel):
     ok: Literal[True] = True
     submission: ClaimResult
+
+
+class ClaimStatusItem(ApiModel):
+    id: str
+    status: str
+    status_label: str
+    points: int | None = None
+    invoice_number: str | None = None
+    dealer_name: str | None = None
+    amount: float | None = None
+    confidence: float | None = None
+    rejection_reason: str | None = None
+    transaction_id: str | None = None
+    created_at: str
+
+
+class ClaimStatusResponse(ApiModel):
+    ok: Literal[True] = True
+    mobile: str
+    claims: list[ClaimStatusItem]

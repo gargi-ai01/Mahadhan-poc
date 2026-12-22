@@ -3,8 +3,6 @@ const start = document.getElementById("claim-start");
 const resultBox = document.getElementById("claim-result");
 const errorBox = document.getElementById("claim-error");
 const submitButton = document.getElementById("claim-submit");
-const otpButton = document.getElementById("otp-send");
-const otpStatus = document.getElementById("otp-status");
 const fileInput = document.getElementById("invoice");
 const fileThumb = document.getElementById("invoice-thumb");
 const fileName = document.getElementById("invoice-name");
@@ -13,7 +11,6 @@ const fileMeta = document.getElementById("invoice-meta");
 const MAX_UPLOAD_BYTES = 12 * 1024 * 1024;
 const MOBILE_PATTERN = /^[6-9]\d{9}$/;
 const ALLOWED_TYPES = ["image/jpeg", "image/png", "image/webp", "application/pdf"];
-let verifiedMobile = null;
 let previewUrl = null;
 
 function escapeHtml(value) {
@@ -23,24 +20,6 @@ function escapeHtml(value) {
     .replaceAll(">", "&gt;")
     .replaceAll('"', "&quot;")
     .replaceAll("'", "&#39;");
-}
-
-async function postJson(url, body) {
-  const response = await fetch(url, {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify(body),
-  });
-  const payload = await response.json().catch(() => ({}));
-  if (!response.ok || !payload.ok) {
-    throw new Error(payload.message || "Something went wrong. Please try again.");
-  }
-  return payload;
-}
-
-function setOtpStatus(text, state) {
-  otpStatus.textContent = text;
-  otpStatus.dataset.state = state || "";
 }
 
 function showError(message, field) {
@@ -91,7 +70,8 @@ fileInput.addEventListener("change", () => {
   if (previewUrl) URL.revokeObjectURL(previewUrl);
   previewUrl = null;
   if (!file) {
-    fileThumb.textContent = "Bill";
+    fileThumb.innerHTML =
+      '<svg class="file-cloud" viewBox="0 0 24 24" focusable="false" aria-hidden="true"><path d="M8.2 17.5h8.4A3.8 3.8 0 0 0 18 10.2a5.2 5.2 0 0 0-9.9 1.5A3.4 3.4 0 0 0 8.2 17.5Z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/><path d="M12 14.2V9.4m0 0 2.2 2.2M12 9.4 9.8 11.6" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>';
     fileName.textContent = "Choose or take a photo";
     fileMeta.textContent = "JPG, PNG, WEBP or PDF, up to 12 MB";
     return;
@@ -110,59 +90,6 @@ fileInput.addEventListener("change", () => {
   }
 });
 
-/* ---------- mobile verification ---------- */
-
-form.mobile.addEventListener("input", () => {
-  if (verifiedMobile && form.mobile.value.trim() !== verifiedMobile) {
-    verifiedMobile = null;
-    setOtpStatus("Number changed. Send a new code.", "");
-  }
-});
-
-otpButton.addEventListener("click", async () => {
-  clearErrors();
-  const mobile = form.mobile.value.trim();
-  if (!MOBILE_PATTERN.test(mobile)) {
-    // Shown beside the field (it describes #mobile), not at the foot of the form.
-    setOtpStatus("Enter your 10-digit mobile number, starting with 6, 7, 8 or 9.", "error");
-    form.mobile.setAttribute("aria-invalid", "true");
-    form.mobile.focus();
-    return;
-  }
-  otpButton.disabled = true;
-  setOtpStatus("Sending code…", "");
-  try {
-    const payload = await postJson("/api/v1/otp/send", { mobile });
-    verifiedMobile = null;
-    setOtpStatus(
-      payload.debugCode ? `Code sent. Test code: ${payload.debugCode}` : "Code sent. Check your SMS.",
-      "",
-    );
-    otpButton.textContent = "Send again";
-    form.otp.focus();
-  } catch (error) {
-    setOtpStatus(error.message, "error");
-  } finally {
-    otpButton.disabled = false;
-  }
-});
-
-form.otp.addEventListener("input", async () => {
-  const code = form.otp.value.trim();
-  const mobile = form.mobile.value.trim();
-  if (!/^\d{6}$/.test(code) || !MOBILE_PATTERN.test(mobile)) return;
-  setOtpStatus("Checking code…", "");
-  try {
-    await postJson("/api/v1/otp/verify", { mobile, code });
-    verifiedMobile = mobile;
-    form.otp.removeAttribute("aria-invalid");
-    setOtpStatus("Mobile verified.", "ok");
-  } catch (error) {
-    form.otp.setAttribute("aria-invalid", "true");
-    setOtpStatus(error.message, "error");
-  }
-});
-
 /* ---------- submit ---------- */
 
 function validate() {
@@ -170,8 +97,6 @@ function validate() {
   if (!/^\d{6}$/.test(form.pinCode.value.trim())) return ["PIN code must be 6 digits.", form.pinCode];
   if (!MOBILE_PATTERN.test(form.mobile.value.trim()))
     return ["Enter your 10-digit mobile number, starting with 6, 7, 8 or 9.", form.mobile];
-  const otp = form.otp.value.trim();
-  if (otp && !/^\d{6}$/.test(otp)) return ["The code from SMS has 6 digits.", form.otp];
   const file = fileInput.files[0];
   if (!file) return ["Add a photo or PDF of the invoice.", fileInput];
   if (file.type && !ALLOWED_TYPES.includes(file.type))
@@ -184,22 +109,45 @@ function resultView(result) {
   switch (result.status) {
     case "CREDITED":
       return {
+        badgeText: "Approved & Credited",
+        badgeClass: "status status-credited",
         title: "Points credited",
         figure: result.points ?? 0,
-        copy: "They are in the Mahadhan account on your verified mobile number. Keep the transaction ID for your records.",
+        copy: "They are in the Mahadhan account on the mobile number you entered. Keep the transaction ID for your records.",
       };
-    case "MANUAL_REVIEW":
+    case "APPROVED":
       return {
-        title: "Your invoice is with our team",
-        copy: "A person needs to check this bill before any points are credited. Keep the reference below if you contact us.",
+        badgeText: "Approved",
+        badgeClass: "status status-approved",
+        title: "Invoice approved",
+        figure: result.points ?? 0,
+        copy: "Your invoice passed all checks and is approved.",
       };
+    case "MANUAL_REVIEW": {
+      const reason = result.rejectionReason || "";
+      const lowConf =
+        (result.confidence != null && result.confidence < 0.7) ||
+        /confidence|unreadable|blank|blur|visible/i.test(reason);
+      return {
+        badgeText: "Under Manual Review",
+        badgeClass: "status status-manual-review",
+        title: "Your invoice is under manual review",
+        copy: lowConf
+          ? `${reason ? `${reason} ` : ""}Your invoice has a low confidence score so it is under manual review by our team.`
+          : `${reason ? `${reason} ` : ""}Your invoice is under manual review by our team before any points are credited.`,
+      };
+    }
     case "CREDIT_FAILED":
       return {
+        badgeText: "Approved (Points Pending)",
+        badgeClass: "status status-credit-failed",
         title: "Invoice accepted, points pending",
         copy: "Your bill passed the checks, but the points could not be added just now. Our team will retry the credit.",
       };
     default:
       return {
+        badgeText: "Rejected",
+        badgeClass: "status status-rejected",
         title: "We could not accept this invoice",
         copy:
           result.rejectionReason ||
@@ -211,12 +159,19 @@ function resultView(result) {
 
 function renderResult(result) {
   const view = resultView(result);
-  const rows = [["Reference", result.id.slice(0, 8).toUpperCase()]];
+  const rows = [
+    ["Status", view.badgeText],
+    ["Reference", result.id.slice(0, 8).toUpperCase()],
+  ];
+  if (result.confidence != null) {
+    rows.push(["Confidence score", `${Math.round(result.confidence * 100)}%`]);
+  }
   if (result.invoiceNumber) rows.push(["Invoice number", result.invoiceNumber]);
   if (result.transactionId) rows.push(["Transaction ID", result.transactionId]);
   if (result.referralId) rows.push(["Referral", result.referralId]);
 
   resultBox.innerHTML = `
+    <p><span class="${escapeHtml(view.badgeClass)}">${escapeHtml(view.badgeText)}</span></p>
     <h1>${escapeHtml(view.title)}</h1>
     ${
       view.figure != null
@@ -257,10 +212,11 @@ form.addEventListener("submit", async (event) => {
   }
 
   submitButton.disabled = true;
+  submitButton.dataset.label = submitButton.innerHTML;
   submitButton.textContent = "Checking your invoice…";
   try {
     const data = new FormData(form);
-    for (const name of ["farmerName", "pinCode", "mobile", "otp", "typedReferral"]) {
+    for (const name of ["farmerName", "pinCode", "mobile", "typedReferral"]) {
       data.set(name, form[name].value.trim());
     }
     for (const name of ["source", "ref", "campaign"]) {
@@ -280,6 +236,8 @@ form.addEventListener("submit", async (event) => {
     );
   } finally {
     submitButton.disabled = false;
-    submitButton.textContent = "Submit claim";
+    submitButton.innerHTML =
+      submitButton.dataset.label ||
+      'Submit Claim <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M5 12h12m0 0-4.5-4.5M17 12l-4.5 4.5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>';
   }
 });

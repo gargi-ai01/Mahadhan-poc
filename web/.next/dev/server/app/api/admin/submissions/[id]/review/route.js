@@ -1,0 +1,10 @@
+var R=require("../../../../../../chunks/[turbopack]_runtime.js")("server/app/api/admin/submissions/[id]/review/route.js")
+R.c("server/chunks/node_modules_next_1rlb_5qt5fw0u._.js")
+R.c("server/chunks/node_modules_zod_v4_classic_1n39l11y537fy._.js")
+R.c("server/chunks/node_modules_zod_v4_core_1sexnat996zri._.js")
+R.c("server/chunks/node_modules_zod_v4_locales_00zm1119lhs4x._.js")
+R.c("server/chunks/[root-of-the-server]__1me_uh52w1h70._.js")
+R.c("server/chunks/[root-of-the-server]__05ppopbebakpi._.js")
+R.c("server/chunks/1oeh_server_app_api_admin_submissions_[id]_review_route_actions_mjs_1i_q0ohx2irg5._.js")
+R.m("[project]/node_modules/next/dist/esm/build/templates/app-route.js { INNER_APP_ROUTE => \"[project]/src/app/api/admin/submissions/[id]/review/route.ts [app-route] (ecmascript)\" } [app-route] (ecmascript)")
+module.exports=R.m("[project]/node_modules/next/dist/esm/build/templates/app-route.js { INNER_APP_ROUTE => \"[project]/src/app/api/admin/submissions/[id]/review/route.ts [app-route] (ecmascript)\" } [app-route] (ecmascript)").exports

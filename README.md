@@ -82,7 +82,8 @@ python scripts/smoke_test.py              # needs `python run.py` running
 
 ## How a claim is decided
 
-1. Mobile verified by OTP (in dev mode the fixed code is applied automatically).
+1. Mobile number is collected on the claim form (OTP is currently skipped — scoped
+   exception vs PRD BR03; `/api/v1/otp/*` remains available).
 2. Invoice stored under a random name; read by Gemini, or by the stub without a key.
 3. No eligible product, or a duplicate invoice number → **REJECTED**.
 4. Any hard fraud signal (bad PIN, zero amount) → **REJECTED**.

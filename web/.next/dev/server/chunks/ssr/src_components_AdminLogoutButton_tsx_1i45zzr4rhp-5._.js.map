@@ -1,0 +1,6 @@
+{
+  "version": 3,
+  "sources": [],
+  "sections": [
+    {"offset": {"line": 3, "column": 0}, "map": {"version":3,"sources":["file:///home/imperative/Documents/Mahadhan%20Deepak%20Fertilisers/web/src/components/AdminLogoutButton.tsx"],"sourcesContent":["\"use client\";\n\nimport { useRouter } from \"next/navigation\";\nimport { useState } from \"react\";\n\nexport function AdminLogoutButton() {\n  const router = useRouter();\n  const [busy, setBusy] = useState(false);\n\n  async function logout() {\n    setBusy(true);\n    await fetch(\"/api/admin/logout\", { method: \"POST\" });\n    router.replace(\"/admin/login\");\n    router.refresh();\n  }\n\n  return (\n    <button type=\"button\" className=\"btn btn-secondary\" onClick={logout} disabled={busy}>\n      {busy ? \"Signing out…\" : \"Sign out\"}\n    </button>\n  );\n}\n"],"names":["AdminLogoutButton","router","busy","setBusy","logout","fetch","method","replace","refresh","type","className","onClick","disabled"],"mappings":";;;;;AAEA;AACA;AAHA;;;;AAKO,SAASA;IACd,MAAMC,SAAS,IAAA,+IAAS;IACxB,MAAM,CAACC,MAAMC,QAAQ,GAAG,IAAA,iNAAQ,EAAC;IAEjC,eAAeC;QACbD,QAAQ;QACR,MAAME,MAAM,qBAAqB;YAAEC,QAAQ;QAAO;QAClDL,OAAOM,OAAO,CAAC;QACfN,OAAOO,OAAO;IAChB;IAEA,qBACE,8OAAC;QAAOC,MAAK;QAASC,WAAU;QAAoBC,SAASP;QAAQQ,UAAUV;kBAC5EA,OAAO,iBAAiB;;;;;;AAG/B"}}]
+}

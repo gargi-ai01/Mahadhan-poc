@@ -1,10 +1,20 @@
 {% extends "base.html" %}
 {% block title %}Claim reward points · Mahadhan{% endblock %}
 {% block content %}
-<div class="claim-shell">
-  <header class="brandline">
-    <a class="wordmark" href="/">Maha<span>dhan</span> rewards</a>
-    <span class="arrival">
+<div class="claim-page">
+  <header class="claim-top">
+    <a class="landing-brand" href="/">
+      <svg class="landing-logo" viewBox="0 0 48 48" aria-hidden="true" focusable="false">
+        <path d="M24 40c0-12 8-20 20-22-2 12-10 20-20 22Z" fill="#2f9e4f"/>
+        <path d="M24 40c0-10-7-17-18-18 3 11 10 17 18 18Z" fill="#f08a1a"/>
+        <path d="M24 40V18" fill="none" stroke="#1f7a3a" stroke-width="2.2" stroke-linecap="round"/>
+      </svg>
+      <span class="landing-brand-text">
+        <span class="landing-brand-name">Mahadhan</span>
+        <span class="landing-brand-sub">rewards</span>
+      </span>
+    </a>
+    <span class="claim-arrival">
       {% if page.influencer_name %}Shared by {{ page.influencer_name }}
       {% elif page.ref_code %}Referral {{ page.ref_code }}
       {% elif page.source == "whatsapp" %}From WhatsApp
@@ -13,55 +23,123 @@
     </span>
   </header>
 
-  <main id="main">
-    <section id="claim-result" class="panel claim-result" hidden tabindex="-1" aria-live="polite"></section>
+  <main id="main" class="claim-layout">
+    <aside class="claim-aside" aria-label="About rewards">
+      <figure class="claim-aside-photo">
+        <img
+          src="/static/hero-farmer.jpg"
+          width="412"
+          height="250"
+          alt="A farmer in a green field holding a phone and giving a thumbs up"
+        />
+      </figure>
+      <ul class="claim-aside-points">
+        <li>
+          <span class="claim-aside-icon claim-aside-icon-orange" aria-hidden="true">
+            <svg viewBox="0 0 24 24" focusable="false">
+              <path d="M8 8.5h8v3.2c0 2.4-1.8 4.4-4 4.8-2.2-.4-4-2.4-4-4.8V8.5Z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/>
+              <path d="M8 9.2H5.8c0 2.2 1.4 3.4 3.2 3.6M16 9.2h2.2c0 2.2-1.4 3.4-3.2 3.6M12 16.5v2.1M9.8 19.2h4.4" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/>
+            </svg>
+          </span>
+          <span>
+            <strong>Earn Points</strong>
+            <span>on every eligible fertilizer purchase.</span>
+          </span>
+        </li>
+        <li>
+          <span class="claim-aside-icon claim-aside-icon-green" aria-hidden="true">
+            <svg viewBox="0 0 24 24" focusable="false">
+              <rect x="4.5" y="10" width="15" height="9.5" rx="1.6" fill="none" stroke="currentColor" stroke-width="1.8"/>
+              <path d="M4.5 13.2h15M12 10v9.5" stroke="currentColor" stroke-width="1.8"/>
+              <path d="M12 10c0-2.4 1.6-3.8 3.4-3.8 0 2.2-1.4 3.6-3.4 3.8Zm0 0c0-2.4-1.6-3.8-3.4-3.8 0 2.2 1.4 3.6 3.4 3.8Z" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/>
+            </svg>
+          </span>
+          <span>
+            <strong>Redeem Rewards</strong>
+            <span>for exciting benefits.</span>
+          </span>
+        </li>
+      </ul>
+    </aside>
 
-    <div id="claim-start">
-      <div class="claim-intro">
-        <h1>Get reward points for your fertilizer purchase</h1>
-        <p class="lead">
-          Upload the bill from your dealer. Points go to the Mahadhan account on the
-          mobile number you verify here.
-        </p>
-      </div>
+    <div class="claim-main">
+      <section id="claim-result" class="claim-card claim-result" hidden tabindex="-1" aria-live="polite"></section>
 
-      <form
-        id="claim-form"
-        class="panel claim-form"
-        novalidate
-        data-source="{{ page.source or '' }}"
-        data-ref="{{ page.ref_code or '' }}"
-        data-campaign="{{ page.campaign or '' }}"
-      >
-        <fieldset class="claim-group">
-          <legend>Your details</legend>
-          <div class="two-up">
-            <div class="field">
-              <label for="farmerName">Full name</label>
-              <input id="farmerName" name="farmerName" autocomplete="name" maxlength="100" required />
+      <div id="claim-start">
+        <header class="claim-intro">
+          <h1>Get <span>reward points</span> for your fertilizer purchase</h1>
+          <p>
+            Upload the bill from your dealer. Points go to the Mahadhan account on the
+            mobile number you enter here.
+          </p>
+        </header>
+
+        <form
+          id="claim-form"
+          class="claim-card claim-form"
+          novalidate
+          data-source="{{ page.source or '' }}"
+          data-ref="{{ page.ref_code or '' }}"
+          data-campaign="{{ page.campaign or '' }}"
+        >
+          <fieldset class="claim-group">
+            <legend>
+              <span class="claim-group-icon" aria-hidden="true">
+                <svg viewBox="0 0 24 24" focusable="false">
+                  <circle cx="12" cy="8" r="3.2" fill="none" stroke="currentColor" stroke-width="1.8"/>
+                  <path d="M5.5 19c1.2-3.2 3.4-4.8 6.5-4.8s5.3 1.6 6.5 4.8" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/>
+                </svg>
+              </span>
+              Your details
+            </legend>
+            <div class="two-up">
+              <div class="field">
+                <label for="farmerName">Full name <span class="req" aria-hidden="true">*</span></label>
+                <input
+                  id="farmerName"
+                  name="farmerName"
+                  autocomplete="name"
+                  maxlength="100"
+                  placeholder="Enter your full name"
+                  required
+                />
+              </div>
+              <div class="field">
+                <label for="pinCode">PIN code <span class="req" aria-hidden="true">*</span></label>
+                <input
+                  id="pinCode"
+                  name="pinCode"
+                  inputmode="numeric"
+                  autocomplete="postal-code"
+                  pattern="[0-9]{6}"
+                  maxlength="6"
+                  placeholder="Enter your PIN code"
+                  required
+                  aria-describedby="pin-hint"
+                />
+                <p id="pin-hint" class="hint claim-hint">
+                  <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+                    <path d="M12 21s6-5.2 6-10.2A6 6 0 0 0 6 10.8C6 15.8 12 21 12 21Z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/>
+                    <circle cx="12" cy="10.8" r="2.1" fill="none" stroke="currentColor" stroke-width="1.8"/>
+                  </svg>
+                  e.g. 411001, where you farm
+                </p>
+              </div>
             </div>
-            <div class="field">
-              <label for="pinCode">PIN code</label>
-              <input
-                id="pinCode"
-                name="pinCode"
-                inputmode="numeric"
-                autocomplete="postal-code"
-                pattern="[0-9]{6}"
-                maxlength="6"
-                required
-                aria-describedby="pin-hint"
-              />
-              <p id="pin-hint" class="hint">6 digits, where you farm</p>
-            </div>
-          </div>
-        </fieldset>
+          </fieldset>
 
-        <fieldset class="claim-group">
-          <legend>Mobile number</legend>
-          <div class="field">
-            <label for="mobile">Mobile linked to your Mahadhan account</label>
-            <div class="inline-row">
+          <fieldset class="claim-group">
+            <legend>
+              <span class="claim-group-icon" aria-hidden="true">
+                <svg viewBox="0 0 24 24" focusable="false">
+                  <rect x="8" y="3.5" width="8" height="17" rx="2" fill="none" stroke="currentColor" stroke-width="1.8"/>
+                  <path d="M11 17.8h2" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/>
+                </svg>
+              </span>
+              Mobile number
+            </legend>
+            <div class="field">
+              <label for="mobile">Mobile linked to your Mahadhan account <span class="req" aria-hidden="true">*</span></label>
               <input
                 id="mobile"
                 name="mobile"
@@ -70,83 +148,96 @@
                 autocomplete="tel-national"
                 pattern="[6-9][0-9]{9}"
                 maxlength="10"
+                placeholder="Enter 10 digit mobile number"
                 required
-                aria-describedby="otp-status"
+                aria-describedby="mobile-hint"
               />
-              <button id="otp-send" type="button" class="button">Send code</button>
+              <p id="mobile-hint" class="hint">
+                Points are credited to the Mahadhan account on this number.
+              </p>
             </div>
-          </div>
-          <div class="field">
-            <label for="otp">Code from SMS</label>
-            <input
-              id="otp"
-              name="otp"
-              inputmode="numeric"
-              autocomplete="one-time-code"
-              pattern="[0-9]{6}"
-              maxlength="6"
-              aria-describedby="otp-status"
-            />
-            <p id="otp-status" class="hint otp-state" role="status" aria-live="polite">
-              We send a 6-digit code to this number.
-            </p>
-          </div>
-        </fieldset>
+          </fieldset>
 
-        <fieldset class="claim-group">
-          <legend>Invoice</legend>
-          <div class="field">
-            <span class="label" id="invoice-label">Photo or PDF of the bill</span>
-            <div class="file-pick">
-              <input
-                id="invoice"
-                name="invoice"
-                type="file"
-                accept="image/jpeg,image/png,image/webp,application/pdf"
-                required
-                aria-labelledby="invoice-label invoice-name"
-                aria-describedby="invoice-hint"
-              />
-              <div class="file-tile" aria-hidden="true">
-                <span class="file-thumb" id="invoice-thumb">Bill</span>
-                <span class="file-text">
-                  <span class="file-name" id="invoice-name">Choose or take a photo</span>
-                  <span class="hint" id="invoice-meta">JPG, PNG, WEBP or PDF, up to 12 MB</span>
-                </span>
+          <fieldset class="claim-group">
+            <legend>
+              <span class="claim-group-icon" aria-hidden="true">
+                <svg viewBox="0 0 24 24" focusable="false">
+                  <path d="M8 3.5h6.2L19 8.2V20a1.5 1.5 0 0 1-1.5 1.5h-9A1.5 1.5 0 0 1 7 20V5A1.5 1.5 0 0 1 8.5 3.5H8Z" fill="none" stroke="currentColor" stroke-width="1.8"/>
+                  <path d="M14 3.8V8h4.4M10 12h6M10 15.2h6" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/>
+                </svg>
+              </span>
+              Invoice
+            </legend>
+            <div class="field">
+              <span class="label" id="invoice-label">Photo or PDF of the bill</span>
+              <div class="file-pick">
+                <input
+                  id="invoice"
+                  name="invoice"
+                  type="file"
+                  accept="image/jpeg,image/png,image/webp,application/pdf"
+                  required
+                  aria-labelledby="invoice-label invoice-name"
+                  aria-describedby="invoice-hint"
+                />
+                <div class="file-tile" aria-hidden="true">
+                  <span class="file-thumb" id="invoice-thumb">
+                    <svg class="file-cloud" viewBox="0 0 24 24" focusable="false">
+                      <path d="M8.2 17.5h8.4A3.8 3.8 0 0 0 18 10.2a5.2 5.2 0 0 0-9.9 1.5A3.4 3.4 0 0 0 8.2 17.5Z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/>
+                      <path d="M12 14.2V9.4m0 0 2.2 2.2M12 9.4 9.8 11.6" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
+                    </svg>
+                  </span>
+                  <span class="file-text">
+                    <span class="file-name" id="invoice-name">Choose or take a photo</span>
+                    <span class="hint" id="invoice-meta">JPG, PNG, WEBP or PDF, up to 12 MB</span>
+                  </span>
+                </div>
               </div>
+              <p id="invoice-hint" class="hint">
+                Make sure the invoice number, date, products and total are readable.
+              </p>
             </div>
-            <p id="invoice-hint" class="hint">
-              Make sure the invoice number, date, products and total are readable.
+            <div class="field">
+              <label for="typedReferral">Referral code <span class="muted">(optional)</span></label>
+              <input
+                id="typedReferral"
+                name="typedReferral"
+                value="{{ page.ref_code or '' }}"
+                maxlength="64"
+                autocapitalize="characters"
+                placeholder="Enter referral code if any"
+                {% if page.ref_code %}readonly aria-describedby="ref-hint"{% endif %}
+              />
+              {% if page.ref_code %}
+              <p id="ref-hint" class="hint">Added from the link you opened.</p>
+              {% endif %}
+            </div>
+          </fieldset>
+
+          <div class="claim-submit">
+            <p id="claim-error" class="notice notice-error" role="alert" hidden></p>
+            <button id="claim-submit" type="submit" class="claim-submit-btn">
+              Submit Claim
+              <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+                <path d="M5 12h12m0 0-4.5-4.5M17 12l-4.5 4.5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+              </svg>
+            </button>
+            <p class="claim-foot-ok">
+              <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+                <circle cx="12" cy="12" r="8" fill="none" stroke="currentColor" stroke-width="1.8"/>
+                <path d="m8.4 12.2 2.4 2.4 4.8-5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
+              </svg>
+              We check the bill as soon as you submit and show the result on this page.
             </p>
           </div>
-          <div class="field">
-            <label for="typedReferral">Referral code <span class="muted">(optional)</span></label>
-            <input
-              id="typedReferral"
-              name="typedReferral"
-              value="{{ page.ref_code or '' }}"
-              maxlength="64"
-              autocapitalize="characters"
-              {% if page.ref_code %}readonly aria-describedby="ref-hint"{% endif %}
-            />
-            {% if page.ref_code %}
-            <p id="ref-hint" class="hint">Added from the link you opened.</p>
-            {% endif %}
-          </div>
-        </fieldset>
-
-        <div class="claim-submit">
-          <p id="claim-error" class="notice notice-error" role="alert" hidden></p>
-          <button id="claim-submit" type="submit" class="ts-button button-block">Submit claim</button>
-          <p class="hint">We check the bill as soon as you submit and show the result on this page.</p>
-        </div>
-      </form>
+        </form>
+      </div>
     </div>
   </main>
 
-  <p class="foot-note">Mahadhan · Deepak Fertilisers</p>
+  <div class="claim-waves" aria-hidden="true"></div>
 </div>
 {% endblock %}
 {% block scripts %}
-<script src="/static/claim.js"></script>
+<script src="/static/claim.js?v=3"></script>
 {% endblock %}

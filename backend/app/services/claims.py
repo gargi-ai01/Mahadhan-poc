@@ -1,6 +1,6 @@
 """
 Module: app.services.claims
-Purpose: The farmer claim pipeline: verify mobile, store invoice, read it, check
+Purpose: The farmer claim pipeline: accept mobile, store invoice, read it, check
 it, decide, and credit when approved.
 """
 from __future__ import annotations
@@ -17,6 +17,8 @@ from app.clients.sms import SmsClient
 from app.core.clock import utcnow
 from app.core.config import Settings
 from app.core.errors import InputError
+from app.core.privacy import is_valid_indian_mobile, normalize_mobile
+from app.core.templating import format_datetime, status_label
 from app.models import (
     Farmer,
     Invoice,
@@ -26,9 +28,9 @@ from app.models import (
     Submission,
     SubmissionStatus,
 )
-from app.schemas.claims import ClaimInput, ClaimResult
+from app.schemas.claims import ClaimInput, ClaimResult, ClaimStatusItem
 from app.schemas.ocr import ExtractedInvoice
-from app.services import ocr, otp, storage
+from app.services import ocr, storage
 from app.services.audit import write_audit
 from app.services.referral import resolve_referral
 from app.services.rewards import credit_submission
@@ -62,12 +64,13 @@ def _check_fields(claim: ClaimInput, upload: InvoiceUpload) -> None:
     storage.resolve_type(upload.file_name, upload.content_type)
 
 
-def _verified_mobile(db: Session, claim: ClaimInput, deps: ClaimDependencies) -> str:
-    code = claim.otp
-    if not code and deps.settings.otp_dev_mode:
-        # Dev convenience: issue and use the fixed code so demos skip the OTP step.
-        code = otp.issue_otp(db, claim.mobile, settings=deps.settings, sms=deps.sms).debug_code
-    return otp.require_verified_mobile(db, claim.mobile, code, settings=deps.settings)
+def _accepted_mobile(claim: ClaimInput) -> str:
+    # shortcut: claim path skips OTP (scoped exception vs PRD BR03), restore require_verified_mobile when OTP returns
+    _ = claim.otp  # still accepted on the form for older clients; ignored here
+    mobile = normalize_mobile(claim.mobile)
+    if not is_valid_indian_mobile(mobile):
+        raise InputError("Enter a valid 10-digit mobile number.")
+    return mobile
 
 
 def _create_records(
@@ -202,7 +205,7 @@ def submit_claim(
     db: Session, claim: ClaimInput, upload: InvoiceUpload, deps: ClaimDependencies
 ) -> Submission:
     _check_fields(claim, upload)
-    mobile = _verified_mobile(db, claim, deps)
+    mobile = _accepted_mobile(claim)
     submission, invoice = _create_records(db, claim, mobile, upload, deps.settings)
 
     extracted = ocr.extract_invoice(
@@ -248,4 +251,32 @@ def to_claim_result(submission: Submission) -> ClaimResult:
         channel=submission.channel,
         invoice_number=invoice.invoice_number if invoice else None,
         confidence=invoice.confidence if invoice else None,
+    )
+
+
+def list_claims_for_mobile(db: Session, mobile: str, *, limit: int = 20) -> list[Submission]:
+    return (
+        db.query(Submission)
+        .options(joinedload(Submission.invoice), joinedload(Submission.reward))
+        .filter(Submission.mobile == mobile)
+        .order_by(Submission.created_at.desc())
+        .limit(limit)
+        .all()
+    )
+
+
+def to_claim_status_item(submission: Submission) -> ClaimStatusItem:
+    invoice, reward = submission.invoice, submission.reward
+    return ClaimStatusItem(
+        id=submission.id,
+        status=submission.status,
+        status_label=status_label(submission.status),
+        points=submission.points_calculated,
+        invoice_number=invoice.invoice_number if invoice else None,
+        dealer_name=invoice.dealer_name if invoice else None,
+        amount=invoice.amount if invoice else None,
+        confidence=invoice.confidence if invoice else None,
+        rejection_reason=submission.rejection_reason,
+        transaction_id=reward.transaction_id if reward else None,
+        created_at=format_datetime(submission.created_at),
     )

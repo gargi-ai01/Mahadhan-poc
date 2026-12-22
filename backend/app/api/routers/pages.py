@@ -24,6 +24,12 @@ def home(request: Request) -> Response:
     return render(request, "home.html")
 
 
+@router.get("/status", response_class=HTMLResponse)
+def status_page(request: Request) -> Response:
+    """Farmer claim status lookup page (mobile + OTP)."""
+    return render(request, "status.html")
+
+
 @router.get("/claim", response_class=HTMLResponse)
 def claim_page(
     request: Request,

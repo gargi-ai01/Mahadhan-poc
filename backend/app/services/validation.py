@@ -19,6 +19,8 @@ from app.services.fraud import Decision, FraudSignal
 
 # Tolerance for rounding between printed line amounts and the printed total.
 AMOUNT_TOLERANCE_INR = 1.0
+# Fallback points per unit when an approved invoice has no SKU keyword match.
+DEFAULT_POINTS_PER_UNIT = 20
 
 
 @dataclass(frozen=True)
@@ -84,21 +86,31 @@ def _collect_signals(
     pin_code: str,
     file_size: int,
 ) -> list[FraudSignal]:
-    candidates = [
-        fraud.validate_pin_code(pin_code),
-        fraud.detect_suspicious_file(file_size=file_size),
-        fraud.detect_rapid_resubmits(db, mobile),
-        fraud.detect_amount_anomaly(extracted.amount),
-    ]
+    # Skip AMOUNT_ZERO reject when the invoice itself could not be read;
+    # unreadable invoices should go to manual review rather than hard-reject.
+    amount_signal = (
+        fraud.detect_amount_anomaly(extracted.amount) if extracted.readable else None
+    )
+    candidates = [amount_signal]
+    if not extracted.readable:
+        reason = extracted.unreadableReason.strip() or "Invoice image is blank, blurry, or unreadable."
+        candidates.append(FraudSignal("UNREADABLE_INVOICE", "review", reason))
     # Compare every line (eligible or not) with the printed total: an invoice
     # that also lists a non-Mahadhan product is still internally consistent.
+    # Account for separate taxAmount and discountAmount (plus minor round-off).
     line_total = sum(line.amount for line in lines)
-    if extracted.amount and abs(line_total - extracted.amount) > AMOUNT_TOLERANCE_INR:
-        candidates.append(
-            FraudSignal(
-                "AMOUNT_MISMATCH", "review", "Line amounts do not match the invoice total."
-            )
+    if extracted.amount:
+        direct_diff = abs(line_total - extracted.amount)
+        tax_diff = abs((line_total + extracted.taxAmount) - extracted.amount)
+        adjusted_diff = abs(
+            (line_total - extracted.discountAmount + extracted.taxAmount) - extracted.amount
         )
+        if min(direct_diff, tax_diff, adjusted_diff) > AMOUNT_TOLERANCE_INR:
+            candidates.append(
+                FraudSignal(
+                    "AMOUNT_MISMATCH", "review", "Line amounts do not match the invoice total."
+                )
+            )
     return [signal for signal in candidates if signal]
 
 
@@ -134,21 +146,30 @@ def validate_extracted_invoice(
     )
 
     eligible = [line for line in lines if line.eligible]
-    if not eligible:
-        reason = "No eligible Mahadhan / Deepak product found on the invoice."
-        return ValidationOutcome(Decision(SubmissionStatus.REJECTED, reason), 0, lines, signals)
+    is_low_confidence = extracted.confidence < settings.ai_confidence_threshold
 
-    duplicate = _find_duplicate(db, extracted.invoiceNumber, submission_id)
+    invoice_num = extracted.invoiceNumber.strip()
+    duplicate = _find_duplicate(db, invoice_num, submission_id) if invoice_num else None
+    duplicate_of_id: str | None = None
     if duplicate:
-        reason = f"Duplicate invoice. Already claimed under submission {duplicate.submission_id}."
-        return ValidationOutcome(
-            Decision(SubmissionStatus.REJECTED, reason), 0, lines, signals, duplicate.id
+        duplicate_of_id = duplicate.id
+        signals.append(
+            FraudSignal(
+                "DUPLICATE_INVOICE",
+                "review",
+                f"Duplicate invoice. Already claimed under submission {duplicate.submission_id}.",
+            )
         )
 
-    points = sum(round(line.quantity * line.points_per_unit) for line in eligible)
+    if eligible:
+        points = sum(round(line.quantity * line.points_per_unit) for line in eligible)
+    elif extracted.readable and not is_low_confidence:
+        points = sum(max(1, round(line.quantity)) * DEFAULT_POINTS_PER_UNIT for line in lines)
+    else:
+        points = 0
     decision = fraud.decide(
         confidence=extracted.confidence,
         threshold=settings.ai_confidence_threshold,
         signals=signals,
     )
-    return ValidationOutcome(decision, points, lines, signals)
+    return ValidationOutcome(decision, points, lines, signals, duplicate_of_id)

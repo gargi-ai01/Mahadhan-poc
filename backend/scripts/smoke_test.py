@@ -38,7 +38,7 @@ def main() -> None:
     client = httpx.Client(base_url=BASE, follow_redirects=False, timeout=20.0)
 
     home = client.get("/")
-    if home.status_code != 200 or "Farmers upload a fertilizer bill" not in home.text:
+    if home.status_code != 200 or "Earn" not in home.text or "fertilizer purchases" not in home.text:
         fail(f"home page {home.status_code}")
 
     claim = client.get("/claim?ref=INF001")
@@ -119,7 +119,7 @@ def main() -> None:
         fail(f"admin login failed: {login.text}")
 
     dashboard = client.get("/admin")
-    if dashboard.status_code != 200 or "Invoice pipeline" not in dashboard.text:
+    if dashboard.status_code != 200 or "Reviews" not in dashboard.text:
         fail("admin dashboard failed")
     if "Influencer A" not in dashboard.text:
         fail("leaderboard missing influencer")

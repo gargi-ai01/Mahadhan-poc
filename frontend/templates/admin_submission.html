@@ -3,8 +3,10 @@
 {% block content %}
 {% set invoice = submission.invoice %}
 {% set decidable = submission.status in ("MANUAL_REVIEW", "CREDIT_FAILED") %}
-{% include "_admin_bar.html" %}
-<main id="main" class="workspace">
+<div class="admin-app">
+  {% include "_admin_bar.html" %}
+  <div class="admin-body">
+<main id="main" class="admin-main admin-case">
   <div class="case-head">
     <a href="/admin#review" class="back">← All claims</a>
     <div class="workspace-head">
@@ -18,6 +20,9 @@
         </p>
       </div>
       <span class="{{ submission.status | status_class }}">{{ submission.status | status_label }}</span>
+      {% if invoice and invoice.confidence is not none %}
+      <span class="admin-pill">{{ (invoice.confidence * 100) | round | int }}% confidence</span>
+      {% endif %}
     </div>
   </div>
 
@@ -202,6 +207,8 @@
     </ol>
   </section>
 </main>
+  </div>
+</div>
 {% endblock %}
 {% block scripts %}
 {% if submission.status in ("MANUAL_REVIEW", "CREDIT_FAILED") %}
