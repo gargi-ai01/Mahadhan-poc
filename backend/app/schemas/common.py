@@ -20,6 +20,7 @@ class OkResponse(ApiModel):
 class ErrorResponse(ApiModel):
     ok: Literal[False] = False
     message: str
+    code: str
 
 
 class HealthResponse(ApiModel):

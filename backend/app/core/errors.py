@@ -12,8 +12,14 @@ class AppError(Exception):
     status_code = 500
     default_message = "Something went wrong. Please try again."
 
-    def __init__(self, message: str | None = None, *, detail: str | None = None) -> None:
+    default_code = "generic"
+
+    def __init__(
+        self, message: str | None = None, *, detail: str | None = None, code: str | None = None
+    ) -> None:
         self.message = message or self.default_message
+        # Stable name the farmer pages translate; `message` stays English for admins and logs.
+        self.code = code or self.default_code
         self.detail = detail
         super().__init__(detail or self.message)
 
@@ -28,6 +34,7 @@ class InputError(AppError):
 class PayloadTooLargeError(AppError):
     status_code = 413
     default_message = "The uploaded file is too large."
+    default_code = "file_too_large"
 
 
 class AuthError(AppError):

@@ -51,7 +51,7 @@ def create_claim(
 ) -> ClaimResponse:
     """Submit an invoice claim: accept mobile, read the invoice, decide, credit."""
     if invoice is None or not invoice.filename:
-        raise InputError("Upload a clear photo or PDF of the invoice.")
+        raise InputError("Upload a clear photo or PDF of the invoice.", code="file_required")
     limit = deps.settings.max_upload_bytes
     data = invoice.file.read(limit + 1)
     if len(data) > limit:

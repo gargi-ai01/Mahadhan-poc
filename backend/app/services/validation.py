@@ -22,6 +22,10 @@ AMOUNT_TOLERANCE_INR = 1.0
 # Fallback points per unit when an approved invoice has no SKU keyword match.
 DEFAULT_POINTS_PER_UNIT = 20
 
+AMOUNT_MISMATCH = FraudSignal(
+    "AMOUNT_MISMATCH", "review", "Line amounts do not match the invoice total."
+)
+
 
 @dataclass(frozen=True)
 class CheckedLine:
@@ -45,18 +49,33 @@ class ValidationOutcome:
     duplicate_of_id: str | None = None
 
 
-def _normalize(text: str) -> str:
+def normalize_text(text: str) -> str:
     return re.sub(r"[^a-z0-9]+", " ", text.lower()).strip()
+
+
+def lines_match_total(line_total: float, total: float, *, tax: float, discount: float) -> bool:
+    """Bills print line amounts with or without tax and discount; any of these may add up."""
+    expected = (line_total, line_total + tax, line_total - discount + tax)
+    return min(abs(value - total) for value in expected) <= AMOUNT_TOLERANCE_INR
+
+
+def calculate_points(lines: list[CheckedLine], *, allow_default: bool) -> int:
+    eligible = [line for line in lines if line.eligible]
+    if eligible:
+        return sum(round(line.quantity * line.points_per_unit) for line in eligible)
+    if allow_default:
+        return sum(max(1, round(line.quantity)) * DEFAULT_POINTS_PER_UNIT for line in lines)
+    return 0
 
 
 def _match_lines(extracted: ExtractedInvoice, products: list[Product]) -> list[CheckedLine]:
     keyword_index = [
-        (product, [_normalize(key) for key in product.keywords.split(",") if key.strip()])
+        (product, [normalize_text(key) for key in product.keywords.split(",") if key.strip()])
         for product in products
     ]
     checked: list[CheckedLine] = []
     for line in extracted.lines:
-        hay = _normalize(line.productName)
+        hay = normalize_text(line.productName)
         match = next(
             (
                 product
@@ -99,27 +118,22 @@ def _collect_signals(
     ]
     if not extracted.readable:
         reason = extracted.unreadableReason.strip() or "Invoice image is blank, blurry, or unreadable."
-        candidates.append(FraudSignal("UNREADABLE_INVOICE", "review", reason))
+        # A failed read is our problem, not the photo's, so farmers are told different things.
+        code = "READ_FAILED" if extracted.provider == "fallback" else "UNREADABLE_INVOICE"
+        candidates.append(FraudSignal(code, "review", reason))
     # Compare every line (eligible or not) with the printed total: an invoice
     # that also lists a non-Mahadhan product is still internally consistent.
     # Account for separate taxAmount and discountAmount (plus minor round-off).
     line_total = sum(line.amount for line in lines)
-    if extracted.amount:
-        direct_diff = abs(line_total - extracted.amount)
-        tax_diff = abs((line_total + extracted.taxAmount) - extracted.amount)
-        adjusted_diff = abs(
-            (line_total - extracted.discountAmount + extracted.taxAmount) - extracted.amount
-        )
-        if min(direct_diff, tax_diff, adjusted_diff) > AMOUNT_TOLERANCE_INR:
-            candidates.append(
-                FraudSignal(
-                    "AMOUNT_MISMATCH", "review", "Line amounts do not match the invoice total."
-                )
-            )
+    if extracted.amount and not lines_match_total(
+        line_total, extracted.amount,
+        tax=extracted.taxAmount, discount=extracted.discountAmount,
+    ):
+        candidates.append(AMOUNT_MISMATCH)
     return [signal for signal in candidates if signal]
 
 
-def _find_duplicate(db: Session, invoice_number: str, own_submission_id: str) -> Invoice | None:
+def find_duplicate(db: Session, invoice_number: str, own_submission_id: str) -> Invoice | None:
     # shortcut: check-then-insert, so two simultaneous claims of one invoice can
     # both pass; add a unique index on a normalised invoice key before scale-up.
     return (
@@ -128,6 +142,7 @@ def _find_duplicate(db: Session, invoice_number: str, own_submission_id: str) ->
         .filter(
             Invoice.invoice_number == invoice_number,
             Submission.id != own_submission_id,
+            Submission.deleted_at.is_(None),
             Submission.status.in_([status.value for status in CLAIMED_STATUSES]),
         )
         .first()
@@ -150,11 +165,10 @@ def validate_extracted_invoice(
         db, extracted, lines, mobile=mobile, pin_code=pin_code, file_size=file_size
     )
 
-    eligible = [line for line in lines if line.eligible]
     is_low_confidence = extracted.confidence < settings.ai_confidence_threshold
 
     invoice_num = extracted.invoiceNumber.strip()
-    duplicate = _find_duplicate(db, invoice_num, submission_id) if invoice_num else None
+    duplicate = find_duplicate(db, invoice_num, submission_id) if invoice_num else None
     duplicate_of_id: str | None = None
     if duplicate:
         duplicate_of_id = duplicate.id
@@ -166,12 +180,9 @@ def validate_extracted_invoice(
             )
         )
 
-    if eligible:
-        points = sum(round(line.quantity * line.points_per_unit) for line in eligible)
-    elif extracted.readable and not is_low_confidence:
-        points = sum(max(1, round(line.quantity)) * DEFAULT_POINTS_PER_UNIT for line in lines)
-    else:
-        points = 0
+    points = calculate_points(
+        lines, allow_default=extracted.readable and not is_low_confidence
+    )
     decision = fraud.decide(
         confidence=extracted.confidence,
         threshold=settings.ai_confidence_threshold,

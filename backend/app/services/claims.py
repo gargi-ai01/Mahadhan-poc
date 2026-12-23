@@ -18,7 +18,7 @@ from app.core.clock import utcnow
 from app.core.config import Settings
 from app.core.errors import InputError
 from app.core.privacy import is_valid_indian_mobile, normalize_mobile
-from app.core.templating import format_datetime, status_label
+from app.core.templating import format_datetime
 from app.models import (
     Farmer,
     Invoice,
@@ -28,7 +28,7 @@ from app.models import (
     Submission,
     SubmissionStatus,
 )
-from app.schemas.claims import ClaimInput, ClaimResult, ClaimStatusItem
+from app.schemas.claims import ClaimInput, ClaimResult, ClaimStatusItem, PublicReason
 from app.schemas.ocr import ExtractedInvoice
 from app.services import ocr, storage
 from app.services.audit import write_audit
@@ -56,11 +56,11 @@ class ClaimDependencies:
 
 def _check_fields(claim: ClaimInput, upload: InvoiceUpload) -> None:
     if not claim.farmer_name or not claim.pin_code or not claim.mobile:
-        raise InputError("Name, phone number and PIN code are required.")
+        raise InputError("Name, phone number and PIN code are required.", code="fields_required")
     if not re.fullmatch(r"\d{6}", claim.pin_code):
-        raise InputError("PIN code must be 6 digits.")
+        raise InputError("PIN code must be 6 digits.", code="pin_invalid")
     if not upload.data:
-        raise InputError("Upload a clear photo or PDF of the invoice.")
+        raise InputError("Upload a clear photo or PDF of the invoice.", code="file_required")
     storage.resolve_type(upload.file_name, upload.content_type)
 
 
@@ -69,7 +69,7 @@ def _accepted_mobile(claim: ClaimInput) -> str:
     _ = claim.otp  # still accepted on the form for older clients; ignored here
     mobile = normalize_mobile(claim.mobile)
     if not is_valid_indian_mobile(mobile):
-        raise InputError("Enter a valid 10-digit mobile number.")
+        raise InputError("Enter a valid 10-digit mobile number.", code="mobile_invalid")
     return mobile
 
 
@@ -171,6 +171,7 @@ def _apply_decision(
     decision = outcome.decision
     submission.status = decision.status
     submission.rejection_reason = decision.reason
+    submission.reason_code = decision.code
     submission.points_calculated = outcome.points
     submission.updated_at = utcnow()
 
@@ -239,18 +240,38 @@ def load_submission(db: Session, submission_id: str) -> Submission:
     )
 
 
+_UNCLEAR = {"UNREADABLE_INVOICE", "LOW_CONFIDENCE"}
+# Points are shown to the farmer only once the bill has been accepted.
+_ACCEPTED = {SubmissionStatus.APPROVED, SubmissionStatus.CREDITED, SubmissionStatus.CREDIT_FAILED}
+
+
+def public_reason(submission: Submission) -> PublicReason | None:
+    """What the farmer is told. Check wording, scores and admin notes stay internal."""
+    code = submission.reason_code or ""
+    if submission.status == SubmissionStatus.MANUAL_REVIEW:
+        if code == "DUPLICATE_INVOICE":
+            return "already_claimed"
+        return "unclear_photo" if code in _UNCLEAR else "being_checked"
+    if submission.status == SubmissionStatus.REJECTED:
+        return "pin_invalid" if code.startswith("PIN_") else "not_accepted"
+    return None
+
+
+def public_points(submission: Submission) -> int | None:
+    return submission.points_calculated if submission.status in _ACCEPTED else None
+
+
 def to_claim_result(submission: Submission) -> ClaimResult:
     invoice, reward = submission.invoice, submission.reward
     return ClaimResult(
         id=submission.id,
         status=submission.status,
-        rejection_reason=submission.rejection_reason,
-        points=submission.points_calculated,
+        reason=public_reason(submission),
+        points=public_points(submission),
         transaction_id=reward.transaction_id if reward else None,
         referral_id=submission.referral_id,
         channel=submission.channel,
-        invoice_number=invoice.invoice_number if invoice else None,
-        confidence=invoice.confidence if invoice else None,
+        invoice_number=(invoice.invoice_number if invoice else None) or None,
     )
 
 
@@ -258,7 +279,7 @@ def list_claims_for_mobile(db: Session, mobile: str, *, limit: int = 20) -> list
     return (
         db.query(Submission)
         .options(joinedload(Submission.invoice), joinedload(Submission.reward))
-        .filter(Submission.mobile == mobile)
+        .filter(Submission.mobile == mobile, Submission.deleted_at.is_(None))
         .order_by(Submission.created_at.desc())
         .limit(limit)
         .all()
@@ -270,13 +291,11 @@ def to_claim_status_item(submission: Submission) -> ClaimStatusItem:
     return ClaimStatusItem(
         id=submission.id,
         status=submission.status,
-        status_label=status_label(submission.status),
-        points=submission.points_calculated,
+        reason=public_reason(submission),
+        points=public_points(submission),
         invoice_number=invoice.invoice_number if invoice else None,
         dealer_name=invoice.dealer_name if invoice else None,
         amount=invoice.amount if invoice else None,
-        confidence=invoice.confidence if invoice else None,
-        rejection_reason=submission.rejection_reason,
         transaction_id=reward.transaction_id if reward else None,
         created_at=format_datetime(submission.created_at),
     )

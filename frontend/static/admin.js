@@ -15,6 +15,8 @@ const VIEW_TITLES = {
   claims: "Claims",
   figures: "Figures",
   influencers: "Influencers",
+  products: "Products",
+  bin: "Recycle bin",
   outbox: "Outbox",
 };
 

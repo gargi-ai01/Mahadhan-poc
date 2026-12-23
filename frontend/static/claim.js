@@ -13,15 +13,6 @@ const MOBILE_PATTERN = /^[6-9]\d{9}$/;
 const ALLOWED_TYPES = ["image/jpeg", "image/png", "image/webp", "application/pdf"];
 let previewUrl = null;
 
-function escapeHtml(value) {
-  return String(value)
-    .replaceAll("&", "&amp;")
-    .replaceAll("<", "&lt;")
-    .replaceAll(">", "&gt;")
-    .replaceAll('"', "&quot;")
-    .replaceAll("'", "&#39;");
-}
-
 function showError(message, field) {
   errorBox.textContent = message;
   errorBox.hidden = false;
@@ -69,15 +60,16 @@ fileInput.addEventListener("change", () => {
   fileInput.removeAttribute("aria-invalid");
   if (previewUrl) URL.revokeObjectURL(previewUrl);
   previewUrl = null;
+  checkPhoto(file);
   if (!file) {
     fileThumb.innerHTML =
       '<svg class="file-cloud" viewBox="0 0 24 24" focusable="false" aria-hidden="true"><path d="M8.2 17.5h8.4A3.8 3.8 0 0 0 18 10.2a5.2 5.2 0 0 0-9.9 1.5A3.4 3.4 0 0 0 8.2 17.5Z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/><path d="M12 14.2V9.4m0 0 2.2 2.2M12 9.4 9.8 11.6" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>';
-    fileName.textContent = "Choose or take a photo";
-    fileMeta.textContent = "JPG, PNG, WEBP or PDF, up to 12 MB";
+    fileName.textContent = t("claim.file_choose");
+    fileMeta.textContent = t("claim.file_types");
     return;
   }
   fileName.textContent = file.name;
-  fileMeta.textContent = `${formatSize(file.size)} · tap to change`;
+  fileMeta.textContent = t("claim.file_change", { size: formatSize(file.size) });
   if (file.type.startsWith("image/")) {
     previewUrl = URL.createObjectURL(file);
     fileThumb.innerHTML = "";
@@ -90,104 +82,77 @@ fileInput.addEventListener("change", () => {
   }
 });
 
+/* ---------- photo advice ---------- */
+
+const photoAdvice = document.getElementById("photo-advice");
+const photoAdviceText = document.getElementById("photo-advice-text");
+
+async function checkPhoto(file) {
+  photoAdvice.hidden = true;
+  if (!file) return;
+  let problem = null;
+  try {
+    problem = await photoProblem(file);
+  } catch {
+    return; // Not a picture this phone can open; the server decides.
+  }
+  // The farmer may have picked another file while this one was being checked.
+  if (!problem || fileInput.files[0] !== file) return;
+  photoAdvice.hidden = false;
+  photoAdviceText.textContent = t(`photo.${problem}`);
+}
+
+document.getElementById("photo-retake").addEventListener("click", () => fileInput.click());
+document.getElementById("photo-use").addEventListener("click", () => {
+  photoAdvice.hidden = true;
+  fileInput.focus();
+});
+
 /* ---------- submit ---------- */
 
 function validate() {
-  if (!form.farmerName.value.trim()) return ["Enter your full name.", form.farmerName];
-  if (!/^\d{6}$/.test(form.pinCode.value.trim())) return ["PIN code must be 6 digits.", form.pinCode];
+  if (!form.farmerName.value.trim()) return [t("error.name"), form.farmerName];
+  if (!/^\d{6}$/.test(form.pinCode.value.trim())) return [t("error.pin_invalid"), form.pinCode];
   if (!MOBILE_PATTERN.test(form.mobile.value.trim()))
-    return ["Enter your 10-digit mobile number, starting with 6, 7, 8 or 9.", form.mobile];
+    return [t("error.mobile_invalid"), form.mobile];
   const file = fileInput.files[0];
-  if (!file) return ["Add a photo or PDF of the invoice.", fileInput];
+  if (!file) return [t("error.file_required"), fileInput];
   if (file.type && !ALLOWED_TYPES.includes(file.type))
-    return ["Use a JPG, PNG, WEBP or PDF file.", fileInput];
-  if (file.size > MAX_UPLOAD_BYTES) return ["The file is over 12 MB. Take a smaller photo.", fileInput];
+    return [t("error.file_type"), fileInput];
+  if (file.size > MAX_UPLOAD_BYTES) return [t("error.file_too_large"), fileInput];
   return null;
 }
 
-function resultView(result) {
-  switch (result.status) {
-    case "CREDITED":
-      return {
-        badgeText: "Approved & Credited",
-        badgeClass: "status status-credited",
-        title: "Points credited",
-        figure: result.points ?? 0,
-        copy: "They are in the Mahadhan account on the mobile number you entered. Keep the transaction ID for your records.",
-      };
-    case "APPROVED":
-      return {
-        badgeText: "Approved",
-        badgeClass: "status status-approved",
-        title: "Invoice approved",
-        figure: result.points ?? 0,
-        copy: "Your invoice passed all checks and is approved.",
-      };
-    case "MANUAL_REVIEW": {
-      const reason = result.rejectionReason || "";
-      const lowConf =
-        (result.confidence != null && result.confidence < 0.7) ||
-        /confidence|unreadable|blank|blur|visible/i.test(reason);
-      return {
-        badgeText: "Under Manual Review",
-        badgeClass: "status status-manual-review",
-        title: "Your invoice is under manual review",
-        copy: lowConf
-          ? `${reason ? `${reason} ` : ""}Your invoice has a low confidence score so it is under manual review by our team.`
-          : `${reason ? `${reason} ` : ""}Your invoice is under manual review by our team before any points are credited.`,
-      };
-    }
-    case "CREDIT_FAILED":
-      return {
-        badgeText: "Approved (Points Pending)",
-        badgeClass: "status status-credit-failed",
-        title: "Invoice accepted, points pending",
-        copy: "Your bill passed the checks, but the points could not be added just now. Our team will retry the credit.",
-      };
-    default:
-      return {
-        badgeText: "Rejected",
-        badgeClass: "status status-rejected",
-        title: "We could not accept this invoice",
-        copy:
-          result.rejectionReason ||
-          "Upload a clear bill that includes an eligible Mahadhan product.",
-        retry: true,
-      };
-  }
-}
-
 function renderResult(result) {
-  const view = resultView(result);
-  const rows = [
-    ["Status", view.badgeText],
-    ["Reference", result.id.slice(0, 8).toUpperCase()],
-  ];
-  if (result.confidence != null) {
-    rows.push(["Confidence score", `${Math.round(result.confidence * 100)}%`]);
-  }
-  if (result.invoiceNumber) rows.push(["Invoice number", result.invoiceNumber]);
-  if (result.transactionId) rows.push(["Transaction ID", result.transactionId]);
-  if (result.referralId) rows.push(["Referral", result.referralId]);
+  const view = claimView(result);
+  const rows = [[t("result.reference"), result.id.slice(0, 8).toUpperCase()]];
+  if (result.invoiceNumber) rows.push([t("result.invoice_number"), result.invoiceNumber]);
+  if (result.transactionId) rows.push([t("result.transaction"), result.transactionId]);
+  if (result.referralId) rows.push([t("result.referral"), result.referralId]);
 
   resultBox.innerHTML = `
-    <p><span class="${escapeHtml(view.badgeClass)}">${escapeHtml(view.badgeText)}</span></p>
+    <p><span class="status ${view.cls}">${escapeHtml(view.badge)}</span></p>
     <h1>${escapeHtml(view.title)}</h1>
     ${
-      view.figure != null
-        ? `<p class="result-figure"><strong>${escapeHtml(view.figure)}</strong><span>points</span></p>`
+      result.points != null
+        ? `<p class="result-figure"><strong>${escapeHtml(result.points)}</strong><span>${escapeHtml(t("result.points"))}</span></p>`
         : ""
     }
-    <p class="result-copy">${escapeHtml(view.copy)}</p>
+    ${view.why ? `<p class="result-copy">${escapeHtml(view.why)}</p>` : ""}
+    <section class="next-steps">
+      <h2>${escapeHtml(t("result.next"))}</h2>
+      <ul>${view.next.map((step) => `<li>${escapeHtml(step)}</li>`).join("")}</ul>
+    </section>
     <dl class="facts">
       ${rows
         .map(([name, value]) => `<div><dt>${escapeHtml(name)}</dt><dd>${escapeHtml(value)}</dd></div>`)
         .join("")}
     </dl>
-    <p style="margin-top: 1.25rem;">
+    <p class="result-actions">
       <button type="button" class="${view.retry ? "ts-button" : "button"}" id="claim-again">
-        ${view.retry ? "Try another invoice" : "Claim another invoice"}
+        ${escapeHtml(t(view.retry ? "result.retry" : "result.again"))}
       </button>
+      ${view.retry ? "" : `<a class="button" href="/status">${escapeHtml(t("result.check_status"))}</a>`}
     </p>`;
   start.hidden = true;
   resultBox.hidden = false;
@@ -213,7 +178,7 @@ form.addEventListener("submit", async (event) => {
 
   submitButton.disabled = true;
   submitButton.dataset.label = submitButton.innerHTML;
-  submitButton.textContent = "Checking your invoice…";
+  submitButton.textContent = t("claim.checking");
   try {
     const data = new FormData(form);
     for (const name of ["farmerName", "pinCode", "mobile", "typedReferral"]) {
@@ -225,19 +190,17 @@ form.addEventListener("submit", async (event) => {
     const response = await fetch("/api/v1/claims", { method: "POST", body: data });
     const payload = await response.json().catch(() => ({}));
     if (!response.ok || !payload.ok) {
-      throw new Error(payload.message || "The claim was not sent. Check your connection and try again.");
+      throw new Error(errorText(payload.code));
     }
     renderResult(payload.submission);
   } catch (error) {
     showError(
       error instanceof TypeError
-        ? "The claim was not sent. Check your connection and try again."
+        ? t("error.network")
         : error.message,
     );
   } finally {
     submitButton.disabled = false;
-    submitButton.innerHTML =
-      submitButton.dataset.label ||
-      'Submit Claim <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M5 12h12m0 0-4.5-4.5M17 12l-4.5 4.5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+    submitButton.innerHTML = submitButton.dataset.label;
   }
 });

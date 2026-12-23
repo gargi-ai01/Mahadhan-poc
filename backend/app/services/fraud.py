@@ -40,6 +40,7 @@ class FraudSignal:
 class Decision:
     status: SubmissionStatus
     reason: str | None = None
+    code: str | None = None
 
 
 def validate_pin_code(pin_code: str) -> FraudSignal | None:
@@ -58,7 +59,11 @@ def detect_rapid_resubmits(db: Session, mobile: str) -> FraudSignal | None:
     since = utcnow() - timedelta(minutes=RAPID_WINDOW_MINUTES)
     recent = (
         db.query(Submission)
-        .filter(Submission.mobile == mobile, Submission.created_at > since)
+        .filter(
+            Submission.mobile == mobile,
+            Submission.created_at > since,
+            Submission.deleted_at.is_(None),
+        )
         .count()
     )
     # The submission being processed is already saved, so it counts itself.
@@ -90,16 +95,28 @@ def detect_amount_anomaly(amount: float | None) -> FraudSignal | None:
     return None
 
 
+# When several checks fire, the one most useful to the farmer names the outcome.
+_CODE_PRIORITY = ("DUPLICATE_INVOICE", "UNREADABLE_INVOICE", "READ_FAILED")
+
+
+def main_code(signals: list[FraudSignal]) -> str | None:
+    codes = [signal.code for signal in signals]
+    return next((code for code in _CODE_PRIORITY if code in codes), codes[0] if codes else None)
+
+
 def decide(*, confidence: float, threshold: float, signals: list[FraudSignal]) -> Decision:
     """Reject on any hard signal; otherwise hold for review on low confidence or
     any review signal; otherwise approve. Points are never auto-credited while a
     review signal is open (BR16)."""
     hard = next((signal for signal in signals if signal.severity == "reject"), None)
     if hard:
-        return Decision(SubmissionStatus.REJECTED, hard.message)
+        return Decision(SubmissionStatus.REJECTED, hard.message, hard.code)
 
     reasons: list[str] = [signal.message for signal in signals if signal.severity == "review"]
     if confidence < threshold or reasons:
         reason = " ".join(reasons) if reasons else "Low confidence score."
-        return Decision(SubmissionStatus.MANUAL_REVIEW, reason)
+        code = main_code([s for s in signals if s.severity == "review"])
+        if confidence < threshold and code not in _CODE_PRIORITY:
+            code = "LOW_CONFIDENCE"
+        return Decision(SubmissionStatus.MANUAL_REVIEW, reason, code)
     return Decision(SubmissionStatus.APPROVED)

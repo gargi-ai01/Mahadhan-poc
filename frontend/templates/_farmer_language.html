@@ -1,0 +1,5 @@
+<nav class="lang-switch" aria-label="{{ t('language') }}">
+  {% for code, label in languages.items() %}
+  <a href="/language?to={{ code }}&amp;next={{ here | urlencode }}" lang="{{ code }}" hreflang="{{ code }}"{% if code == t.language %} aria-current="true"{% endif %}>{{ label }}</a>
+  {% endfor %}
+</nav>

@@ -28,16 +28,21 @@ class ClaimInput:
     typed_referral: str | None
 
 
+# The only explanations a farmer ever receives; each has text in frontend/i18n.
+PublicReason = Literal[
+    "unclear_photo", "already_claimed", "being_checked", "pin_invalid", "not_accepted"
+]
+
+
 class ClaimResult(ApiModel):
     id: str
     status: str
-    rejection_reason: str | None = None
+    reason: PublicReason | None = None
     points: int | None = None
     transaction_id: str | None = None
     referral_id: str | None = None
     channel: str
     invoice_number: str | None = None
-    confidence: float | None = None
 
 
 class ClaimResponse(ApiModel):
@@ -48,13 +53,11 @@ class ClaimResponse(ApiModel):
 class ClaimStatusItem(ApiModel):
     id: str
     status: str
-    status_label: str
+    reason: PublicReason | None = None
     points: int | None = None
     invoice_number: str | None = None
     dealer_name: str | None = None
     amount: float | None = None
-    confidence: float | None = None
-    rejection_reason: str | None = None
     transaction_id: str | None = None
     created_at: str
 

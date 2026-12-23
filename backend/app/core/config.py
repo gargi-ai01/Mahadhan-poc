@@ -7,7 +7,7 @@ from __future__ import annotations
 from functools import lru_cache
 from pathlib import Path
 
-from pydantic import model_validator
+from pydantic import Field, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 BACKEND_DIR = Path(__file__).resolve().parents[2]
@@ -47,6 +47,8 @@ class Settings(BaseSettings):
     sms_provider_token: str = ""
 
     ai_confidence_threshold: float = 0.7
+    # Working days promised to farmers whose bill needs a manual check.
+    review_days: int = Field(default=2, ge=1, le=30)
     mahadhan_api_mock: bool = True
 
     gemini_api_key: str = ""

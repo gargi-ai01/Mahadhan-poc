@@ -5,13 +5,15 @@ from fastapi import APIRouter, Depends, Form, Query, Request
 from fastapi.responses import HTMLResponse, RedirectResponse, Response
 from sqlalchemy.orm import Session
 
-from app.api.deps import client_key, get_db, get_settings, require_admin_page
+from app.api.deps import client_key, get_db, get_report_filters, get_settings, require_admin_page
 from app.core.config import Settings
-from app.core.errors import AuthError, RateLimitError
+from app.core import i18n
+from app.core.errors import AuthError, InputError, RateLimitError
 from app.core.security import clear_admin_cookie, safe_admin_path, set_admin_cookie
-from app.core.templating import render
+from app.core.templating import render, render_farmer
 from app.schemas.claims import TAG_MAX
-from app.services import admin_auth, dashboard, links
+from app.services import admin_auth, corrections, dashboard, links, products, reports
+from app.services.validation import DEFAULT_POINTS_PER_UNIT
 
 router = APIRouter(include_in_schema=False)
 
@@ -21,13 +23,27 @@ router = APIRouter(include_in_schema=False)
 @router.get("/", response_class=HTMLResponse)
 def home(request: Request) -> Response:
     """Landing page with demo links."""
-    return render(request, "home.html")
+    return render_farmer(request, "home.html")
 
 
 @router.get("/status", response_class=HTMLResponse)
 def status_page(request: Request) -> Response:
     """Farmer claim status lookup page (mobile + OTP)."""
-    return render(request, "status.html")
+    return render_farmer(request, "status.html")
+
+
+@router.get("/language", response_class=RedirectResponse)
+def switch_language(
+    to: str = Query(max_length=5), next_path: str = Query("/", alias="next", max_length=500)
+) -> RedirectResponse:
+    """Remember the farmer's language and return to the page they were on."""
+    response = RedirectResponse(i18n.safe_farmer_path(next_path), status_code=303)
+    if to in i18n.LANGUAGES:
+        response.set_cookie(
+            i18n.LANGUAGE_COOKIE, to, max_age=i18n.LANGUAGE_COOKIE_SECONDS, samesite="lax"
+        )
+        response.set_cookie(i18n.SWITCHED_COOKIE, "1", max_age=10, samesite="lax", httponly=True)
+    return response
 
 
 @router.get("/claim", response_class=HTMLResponse)
@@ -39,11 +55,15 @@ def claim_page(
     db: Session = Depends(get_db),
 ) -> Response:
     """The one claim page for every channel; records the link open."""
-    context = links.record_link_open(
+    switched = i18n.SWITCHED_COOKIE in request.cookies
+    context = links.open_claim_page(
         db, source=source, ref=ref, campaign=campaign,
-        user_agent=request.headers.get("user-agent"),
+        user_agent=request.headers.get("user-agent"), count_open=not switched,
     )
-    return render(request, "claim.html", {"page": context})
+    response = render_farmer(request, "claim.html", {"page": context})
+    if switched:
+        response.delete_cookie(i18n.SWITCHED_COOKIE)
+    return response
 
 
 @router.get("/admin/login", response_class=HTMLResponse)
@@ -103,7 +123,38 @@ def admin_dashboard(
     settings: Settings = Depends(get_settings),
 ) -> Response:
     """Pipeline, farmers, purchases, rewards, exceptions, and influencer rank."""
-    return render(request, "admin.html", {"d": dashboard.build_dashboard(db, settings)})
+    return render(
+        request,
+        "admin.html",
+        {
+            "d": dashboard.build_dashboard(db, settings),
+            "links_are_local": links.is_local_link(settings),
+            "default_points": DEFAULT_POINTS_PER_UNIT,
+        },
+    )
+
+
+@router.get(
+    "/admin/reports", response_class=HTMLResponse, dependencies=[Depends(require_admin_page)]
+)
+def admin_reports(
+    request: Request,
+    raw_filters: dict[str, str] = Depends(get_report_filters),
+    db: Session = Depends(get_db),
+) -> Response:
+    """Filter claims, see totals, and download them as Excel."""
+    context: dict[str, object] = {
+        "filters": raw_filters, "choices": reports.filter_choices(db),
+        "query": request.url.query, "preview_rows": reports.PREVIEW_ROWS,
+    }
+    try:
+        filters = reports.parse_filters(**raw_filters)
+    except InputError as error:
+        return render(
+            request, "admin_reports.html", {**context, "error": error.message}, status_code=422
+        )
+    context |= {"summary": reports.summarise(db, filters), "rows": reports.preview(db, filters)}
+    return render(request, "admin_reports.html", context)
 
 
 @router.get(
@@ -129,5 +180,8 @@ def admin_submission_detail(
             "submission": submission,
             "events": events,
             "threshold": settings.ai_confidence_threshold,
+            "reading": corrections.current_reading(submission.invoice) if submission.invoice else None,
+            "products": products.list_products(db),
+            "default_points": DEFAULT_POINTS_PER_UNIT,
         },
     )

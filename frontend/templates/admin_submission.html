@@ -103,7 +103,7 @@
             <span>Eligible product found <small>{{ eligible | map(attribute="matched_sku") | join(", ") }}</small></span></li>
           {% else %}
           <li class="check check-fail"><span class="check-mark" aria-hidden="true">✕</span>
-            <span>No Mahadhan product matched <small>Points cannot be credited.</small></span></li>
+            <span>No Mahadhan product matched <small>If approved, it earns {{ default_points }} points per unit for now.</small></span></li>
           {% endif %}
 
           {% if invoice.duplicate_of_id %}
@@ -115,9 +115,9 @@
           {% endif %}
 
           {% if invoice.amount is not none and invoice.lines %}
-          {% if (line_total - invoice.amount) | abs <= 1 %}
+          {% if reading.lines_match %}
           <li class="check check-pass"><span class="check-mark" aria-hidden="true">✓</span>
-            <span>Lines add up to the total <small>{{ line_total | inr }}</small></span></li>
+            <span>Lines add up to the total <small>{{ line_total | inr }}{% if reading.tax or reading.discount %}, with tax {{ reading.tax | inr }} and discount {{ reading.discount | inr }}{% endif %}</small></span></li>
           {% else %}
           <li class="check check-warn"><span class="check-mark" aria-hidden="true">!</span>
             <span>Lines do not add up <small>Lines {{ line_total | inr }}, total {{ invoice.amount | inr }}</small></span></li>
@@ -150,7 +150,13 @@
       </section>
 
       <section class="panel" aria-labelledby="read-title">
-        <h2 id="read-title">Read from the bill</h2>
+        <div class="admin-panel-head">
+          <h2 id="read-title">{{ "Corrected by an admin" if reading.corrected else "Read from the bill" }}</h2>
+          {% if submission.status == "MANUAL_REVIEW" %}
+          <button type="button" class="button" id="correction-open">Correct details</button>
+          {% endif %}
+        </div>
+        {% if submission.status == "MANUAL_REVIEW" %}{% include "_admin_correction.html" %}{% endif %}
         <dl class="read-fields">
           <div><dt>Invoice number</dt><dd>{{ invoice.invoice_number or "—" }}</dd></div>
           <div><dt>Date</dt><dd>{{ invoice.invoice_date or "—" }}</dd></div>
@@ -212,6 +218,10 @@
 {% endblock %}
 {% block scripts %}
 {% if submission.status in ("MANUAL_REVIEW", "CREDIT_FAILED") %}
-<script src="/static/review.js"></script>
+<script src="/static/review.js?v=2"></script>
 {% endif %}
+{% if submission.status == "MANUAL_REVIEW" and submission.invoice %}
+<script src="/static/corrections.js?v=1"></script>
+{% endif %}
+<script src="/static/admin-nav.js?v=1"></script>
 {% endblock %}

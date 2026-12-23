@@ -55,6 +55,9 @@ def get_db() -> Iterator[Session]:
 # shared or production database exists.
 _ADDED_COLUMNS: dict[str, dict[str, str]] = {
     "otp_challenges": {"failed_attempts": "INTEGER NOT NULL DEFAULT 0"},
+    "submissions": {"deleted_at": "DATETIME", "reason_code": "VARCHAR"},
+    "influencers": {"deleted_at": "DATETIME"},
+    "invoices": {"corrected_json": "TEXT"},
 }
 
 

@@ -36,8 +36,8 @@ async def lifespan(_app: FastAPI) -> AsyncIterator[None]:
     logger.info("Shutdown complete")
 
 
-def _error_body(message: str) -> dict[str, object]:
-    return {"ok": False, "message": message}
+def _error_body(message: str, code: str = "generic") -> dict[str, object]:
+    return {"ok": False, "message": message, "code": code}
 
 
 async def _app_error(_request: Request, exc: AppError) -> JSONResponse:
@@ -45,7 +45,7 @@ async def _app_error(_request: Request, exc: AppError) -> JSONResponse:
         logger.error("%s: %s", type(exc).__name__, exc.detail or exc.message, exc_info=exc)
     elif exc.detail:
         logger.info("%s: %s", type(exc).__name__, exc.detail)
-    return JSONResponse(_error_body(exc.message), status_code=exc.status_code)
+    return JSONResponse(_error_body(exc.message, exc.code), status_code=exc.status_code)
 
 
 async def _validation_error(_request: Request, exc: RequestValidationError) -> JSONResponse:

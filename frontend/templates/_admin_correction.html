@@ -1,0 +1,36 @@
+{% macro line_row(name="", sku="", quantity="", amount="") %}
+<div class="correction-line" role="group" aria-label="Bill line">
+  <label>Name on the bill<input name="productName" maxlength="200" pattern=".*\S.*" title="Enter the product name" value="{{ name }}" required /></label>
+  <label>Product<select name="sku">
+    <option value="">Not a Mahadhan product</option>
+    {% for product in products %}<option value="{{ product.sku }}"{% if product.sku == sku %} selected{% endif %}>{{ product.name }} ({{ product.points_per_unit }} pts)</option>{% endfor %}
+  </select></label>
+  <label>Quantity<input name="quantity" type="number" inputmode="decimal" min="0.001" max="100000" step="any" value="{{ quantity }}" required /></label>
+  <label>Amount (₹)<input name="amount" type="number" inputmode="decimal" min="0" max="100000000" step="any" value="{{ amount }}" required /></label>
+  <button type="button" class="button button-danger" data-remove-line>Remove line</button>
+</div>
+{% endmacro %}
+<form id="correction-form" class="correction-form" data-url="/api/v1/admin/submissions/{{ submission.id }}/invoice" hidden>
+  <p class="hint">Copy the details from the bill. Saving recalculates the points but does not approve the claim.</p>
+  <div class="correction-fields">
+    <label>Invoice number<input name="invoiceNumber" maxlength="64" pattern=".*\S.*" title="Enter the invoice number" value="{{ invoice.invoice_number or '' }}" required /></label>
+    <label>Date<input name="invoiceDate" type="date" value="{{ invoice.invoice_date or '' }}" required /></label>
+    <label>Dealer<input name="dealerName" maxlength="200" pattern=".*\S.*" title="Enter the dealer" value="{{ invoice.dealer_name or '' }}" required /></label>
+    <label>Total (₹)<input name="amount" type="number" inputmode="decimal" min="0.01" max="100000000" step="any" value="{{ '%.12g' | format(invoice.amount) if invoice.amount else '' }}" required /></label>
+    <label>Tax shown separately (₹)<input name="taxAmount" type="number" inputmode="decimal" min="0" max="100000000" step="any" value="{{ '%.12g' | format(reading.tax) }}" required /></label>
+    <label>Discount shown separately (₹)<input name="discountAmount" type="number" inputmode="decimal" min="0" max="100000000" step="any" value="{{ '%.12g' | format(reading.discount) }}" required /></label>
+  </div>
+  <h3>Products on the bill</h3>
+  <div id="correction-lines">
+    {% for line in invoice.lines %}
+    {{ line_row(line.product_name, line.matched_sku, "%.12g" | format(line.quantity or 0), "%.12g" | format(line.amount or 0)) }}
+    {% else %}{{ line_row() }}{% endfor %}
+  </div>
+  <template id="correction-line">{{ line_row() }}</template>
+  <button type="button" class="button" id="correction-add">Add a line</button>
+  <p id="correction-error" class="notice notice-error" role="alert" hidden></p>
+  <div class="row-actions">
+    <button type="submit" class="ts-button">Save corrections</button>
+    <button type="button" class="button" id="correction-cancel">Cancel</button>
+  </div>
+</form>

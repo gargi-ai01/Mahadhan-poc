@@ -23,7 +23,7 @@ class ReferralResult:
 def find_active_influencer(db: Session, referral_id: str) -> Influencer | None:
     return (
         db.query(Influencer)
-        .filter(Influencer.referral_id == referral_id, Influencer.active.is_(True))
+        .filter(Influencer.referral_id == referral_id, Influencer.active.is_(True), Influencer.deleted_at.is_(None))
         .first()
     )
 

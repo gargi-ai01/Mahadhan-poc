@@ -20,3 +20,15 @@
   farmers outside `VALID_PIN_PREFIXES` (e.g. Gujarat) go to manual review; the client
   should confirm the region list.
 - Model/version: claude-opus-5-6
+
+## 2026-12-23 - Recycle bin, farmer languages, public reasons
+
+- Context: Deletes were permanent and kept the points; farmers saw English and internal
+  check wording.
+- Decision: Claims and influencers are soft-deleted (`deleted_at`). Deleting a credited
+  claim reverses its points first; restoring credits them again. Only claims can be
+  deleted forever. Farmer pages use JSON text files (en, mr, hi) and a language cookie.
+  The farmer API returns a short `reason` instead of confidence and check details.
+- Rationale and tradeoffs: Mistakes are recoverable and influencer codes are never
+  reused. The real Mahadhan API must support reversals; ours is a mock.
+- Model/version: claude-opus-5-6

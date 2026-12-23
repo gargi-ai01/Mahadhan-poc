@@ -1,5 +1,5 @@
 {% extends "base.html" %}
-{% block title %}Mahadhan rewards{% endblock %}
+{% block title %}{{ t('home.title') }}{% endblock %}
 {% block content %}
 <div class="landing">
   <header class="landing-bar">
@@ -11,22 +11,23 @@
       </svg>
       <span class="landing-brand-text">
         <span class="landing-brand-name">Mahadhan</span>
-        <span class="landing-brand-sub">rewards</span>
+        <span class="landing-brand-sub">{{ t('brand_sub') }}</span>
       </span>
     </a>
+    {% include "_farmer_language.html" %}
   </header>
 
   <main id="main">
     <section class="landing-hero" aria-labelledby="landing-title">
       <div class="landing-hero-copy">
-        <h1 id="landing-title">Earn <span>rewards</span> on your fertilizer purchases.</h1>
-        <p>Upload your fertilizer bill and earn points on your Mahadhan account.</p>
+        <h1 id="landing-title">{{ t.html('home.heading_html') }}</h1>
+        <p>{{ t('home.intro') }}</p>
         <a class="landing-cta" href="/claim?source=whatsapp">
           <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
             <path d="M12 16V5m0 0 4 4m-4-4-4 4" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
             <path d="M5 16.5V18a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-1.5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>
           </svg>
-          Upload Your Bill
+          {{ t('home.cta') }}
           <svg class="landing-cta-go" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
             <path d="m9 6 6 6-6 6" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>
           </svg>
@@ -37,12 +38,12 @@
           src="/static/hero-farmer.jpg"
           width="412"
           height="250"
-          alt="A farmer in a green field holding a phone and giving a thumbs up"
+          alt="{{ t('hero_alt') }}"
         />
       </figure>
     </section>
 
-    <nav class="landing-routes" aria-label="Open">
+    <nav class="landing-routes" aria-label="{{ t('home.nav') }}">
       <a class="landing-card landing-card-orange" href="/claim?source=whatsapp">
         <span class="landing-card-icon" aria-hidden="true">
           <svg viewBox="0 0 24 24" focusable="false">
@@ -52,8 +53,8 @@
           </svg>
         </span>
         <span class="landing-card-copy">
-          <span class="landing-card-title">Claim Page</span>
-          <span>Submit a fertilizer bill and earn points.</span>
+          <span class="landing-card-title">{{ t('home.claim_title') }}</span>
+          <span>{{ t('home.claim_text') }}</span>
         </span>
         <span class="landing-card-go" aria-hidden="true">
           <svg viewBox="0 0 24 24" focusable="false">
@@ -72,8 +73,8 @@
           </svg>
         </span>
         <span class="landing-card-copy">
-          <span class="landing-card-title">Influencer Link</span>
-          <span>Open a sample influencer claim link.</span>
+          <span class="landing-card-title">{{ t('home.influencer_title') }}</span>
+          <span>{{ t('home.influencer_text') }}</span>
         </span>
         <span class="landing-card-go" aria-hidden="true">
           <svg viewBox="0 0 24 24" focusable="false">
@@ -91,8 +92,8 @@
           </svg>
         </span>
         <span class="landing-card-copy">
-          <span class="landing-card-title">Check Claim Status</span>
-          <span>Verify with mobile &amp; OTP to track your bills.</span>
+          <span class="landing-card-title">{{ t('home.status_title') }}</span>
+          <span>{{ t('home.status_text') }}</span>
         </span>
         <span class="landing-card-go" aria-hidden="true">
           <svg viewBox="0 0 24 24" focusable="false">
@@ -111,8 +112,8 @@
           </svg>
         </span>
         <span class="landing-card-copy">
-          <span class="landing-card-title">Admin Dashboard</span>
-          <span>Review invoices and manage reward points.</span>
+          <span class="landing-card-title">{{ t('home.admin_title') }}</span>
+          <span>{{ t('home.admin_text') }}</span>
         </span>
         <span class="landing-card-go" aria-hidden="true">
           <svg viewBox="0 0 24 24" focusable="false">
@@ -123,7 +124,7 @@
     </nav>
 
     <section class="landing-how" aria-labelledby="how-title">
-      <h2 id="how-title">How it works</h2>
+      <h2 id="how-title">{{ t('home.how') }}</h2>
       <ol>
         <li>
           <span class="landing-step-num">01</span>
@@ -133,7 +134,7 @@
               <path d="M11 17.8h2" stroke="#2f9e4f" stroke-width="1.8" stroke-linecap="round"/>
             </svg>
           </span>
-          <span>Enter Mobile Number</span>
+          <span>{{ t('home.step1') }}</span>
         </li>
         <li>
           <span class="landing-step-num">02</span>
@@ -144,7 +145,7 @@
               <path d="M8.2 8.4A4.2 4.2 0 0 1 16 9.2" fill="none" stroke="#2f9e4f" stroke-width="1.8" stroke-linecap="round"/>
             </svg>
           </span>
-          <span>Upload Fertilizer Bill</span>
+          <span>{{ t('home.step2') }}</span>
         </li>
         <li>
           <span class="landing-step-num">03</span>
@@ -155,7 +156,7 @@
               <path d="M12 10c0-2.4 1.6-3.8 3.4-3.8 0 2.2-1.4 3.6-3.4 3.8Zm0 0c0-2.4-1.6-3.8-3.4-3.8 0 2.2 1.4 3.6 3.4 3.8Z" fill="none" stroke="#2f9e4f" stroke-width="1.6" stroke-linejoin="round"/>
             </svg>
           </span>
-          <span>Get Approved and Earn Points</span>
+          <span>{{ t('home.step3') }}</span>
         </li>
       </ol>
       <p class="landing-dev">

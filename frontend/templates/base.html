@@ -1,20 +1,20 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="{{ t.language if t else 'en' }}">
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>{% block title %}Mahadhan rewards{% endblock %}</title>
     <meta
       name="description"
-      content="Claim Mahadhan reward points by uploading your fertilizer purchase invoice."
+      content="{{ t('meta_description') if t else 'Mahadhan rewards admin' }}"
     />
     <meta name="theme-color" content="#f4f5f2" />
     <link rel="icon" href="/static/favicon.svg" type="image/svg+xml" />
     <link rel="stylesheet" href="/static/font.css" />
-    <link rel="stylesheet" href="/static/styles.css?v=8" />
+    <link rel="stylesheet" href="/static/styles.css?v=12" />
   </head>
-  <body>
-    <a class="skip-link" href="#main">Skip to content</a>
+  <body{% if review_days %} data-review-days="{{ review_days }}"{% endif %}>
+    <a class="skip-link" href="#main">{{ t('skip') if t else 'Skip to content' }}</a>
     {% block content %}{% endblock %}
     {% block scripts %}{% endblock %}
   </body>

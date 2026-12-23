@@ -14,6 +14,7 @@ from starlette.responses import Response
 
 from app.core.clock import to_ist
 from app.core.config import get_settings
+from app.core.i18n import LANGUAGES, Translator, language_of
 from app.services.storage import upload_url
 
 templates = Jinja2Templates(directory=str(get_settings().frontend_dir / "templates"))
@@ -78,6 +79,21 @@ templates.env.filters.update(
     ocr_provider=ocr_provider,
     upload_url=upload_url,
 )
+
+
+def render_farmer(request: Request, name: str, context: dict[str, Any] | None = None) -> Response:
+    """A farmer page in the language they chose."""
+    here = request.url.path + (f"?{request.url.query}" if request.url.query else "")
+    return render(
+        request, name,
+        {
+            **(context or {}),
+            "t": Translator(language_of(request)),
+            "languages": LANGUAGES,
+            "here": here,
+            "review_days": get_settings().review_days,
+        },
+    )
 
 
 def render(

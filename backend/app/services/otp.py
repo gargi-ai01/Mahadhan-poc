@@ -38,7 +38,7 @@ class IssuedOtp:
 def _require_mobile(mobile_raw: str) -> str:
     mobile = normalize_mobile(mobile_raw)
     if not is_valid_indian_mobile(mobile):
-        raise InputError("Enter a valid 10-digit mobile number.")
+        raise InputError("Enter a valid 10-digit mobile number.", code="mobile_invalid")
     return mobile
 
 
@@ -51,7 +51,7 @@ def issue_otp(db: Session, mobile_raw: str, *, settings: Settings, sms: SmsClien
         .count()
     )
     if recent >= settings.otp_max_sends_per_window:
-        raise RateLimitError("Too many OTP requests. Wait a few minutes and try again.")
+        raise RateLimitError("Too many OTP requests. Wait a few minutes and try again.", code="otp_wait")
 
     code = DEV_OTP_CODE if settings.otp_dev_mode else f"{secrets.randbelow(1_000_000):06d}"
     expires_at = utcnow() + timedelta(minutes=settings.otp_ttl_minutes)
@@ -78,11 +78,11 @@ def verify_otp(db: Session, mobile_raw: str, code: str, *, settings: Settings) -
         .first()
     )
     if latest is None:
-        raise InputError("Send an OTP first, then enter the code.")
+        raise InputError("Send an OTP first, then enter the code.", code="otp_not_sent")
     if latest.expires_at <= utcnow():
-        raise InputError("OTP expired. Send a new OTP.")
+        raise InputError("OTP expired. Send a new OTP.", code="otp_expired")
     if latest.failed_attempts >= settings.otp_max_wrong_attempts:
-        raise RateLimitError("Too many wrong codes. Send a new OTP.")
+        raise RateLimitError("Too many wrong codes. Send a new OTP.", code="otp_locked")
 
     submitted = re.sub(r"\s+", "", code)
     if not hmac.compare_digest(latest.code.encode(), submitted.encode()):
@@ -92,9 +92,9 @@ def verify_otp(db: Session, mobile_raw: str, code: str, *, settings: Settings) -
             "Wrong OTP for %s (attempt %d)", mask_mobile(mobile), latest.failed_attempts
         )
         if latest.failed_attempts >= settings.otp_max_wrong_attempts:
-            raise RateLimitError("Too many wrong codes. Send a new OTP.")
+            raise RateLimitError("Too many wrong codes. Send a new OTP.", code="otp_locked")
         hint = f" In local dev use {DEV_OTP_CODE}." if settings.otp_dev_mode else ""
-        raise InputError(f"Wrong OTP.{hint}")
+        raise InputError(f"Wrong OTP.{hint}", code="otp_wrong")
 
     if not latest.verified:
         latest.verified = True
@@ -119,5 +119,5 @@ def require_verified_mobile(
         .first()
     )
     if recent is None:
-        raise InputError("Verify your mobile with the OTP before submitting.")
+        raise InputError("Verify your mobile with the OTP before submitting.", code="otp_not_sent")
     return mobile

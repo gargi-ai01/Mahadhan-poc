@@ -41,7 +41,7 @@ def resolve_type(file_name: str, content_type: str | None) -> tuple[str, str]:
     # (some camera apps send bare names); a wrong extension is always refused.
     if not ext and content_type in _MIME_TO_EXT:
         return _MIME_TO_EXT[content_type], content_type
-    raise InputError("Upload a JPG, PNG, WEBP or PDF of the invoice.")
+    raise InputError("Upload a JPG, PNG, WEBP or PDF of the invoice.", code="file_type")
 
 
 def save_upload(data: bytes, *, file_name: str, content_type: str | None, settings: Settings) -> StoredFile:

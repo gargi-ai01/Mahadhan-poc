@@ -29,7 +29,7 @@ class SmsClient:
             return "dev-local"
         if not self._url:
             raise UpstreamError(
-                "Could not send the OTP right now.", detail="SMS_PROVIDER_URL is not configured"
+                "Could not send the OTP right now.", code="otp_send_failed", detail="SMS_PROVIDER_URL is not configured"
             )
 
         headers = {"Content-Type": "application/json"}
@@ -44,11 +44,11 @@ class SmsClient:
             response = httpx.post(self._url, headers=headers, json=payload, timeout=_TIMEOUT_SECONDS)
         except httpx.TransportError as error:
             raise UpstreamError(
-                "Could not send the OTP right now.", detail=f"SMS transport error: {error!r}"
+                "Could not send the OTP right now.", code="otp_send_failed", detail=f"SMS transport error: {error!r}"
             ) from error
         if response.status_code >= 400:
             raise UpstreamError(
-                "Could not send the OTP right now.",
+                "Could not send the OTP right now.", code="otp_send_failed",
                 detail=f"SMS provider returned {response.status_code}",
             )
         try:

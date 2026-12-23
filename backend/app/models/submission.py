@@ -42,6 +42,7 @@ class RewardStatus(StrEnum):
     CREDITED = "CREDITED"
     FAILED = "FAILED"
     BLOCKED = "BLOCKED"
+    REVERSED = "REVERSED"  # taken back because the claim was deleted
 
 
 class Submission(Base):
@@ -71,12 +72,17 @@ class Submission(Base):
         String, ForeignKey("influencers.id"), nullable=True
     )
     rejection_reason: Mapped[str | None] = mapped_column(String, nullable=True)
+    # Code of the deciding check; farmers see a plain sentence derived from it.
+    reason_code: Mapped[str | None] = mapped_column(String, nullable=True)
     review_note: Mapped[str | None] = mapped_column(String, nullable=True)
     points_calculated: Mapped[int | None] = mapped_column(Integer, nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow, nullable=False)
     updated_at: Mapped[datetime] = mapped_column(
         DateTime, default=utcnow, onupdate=utcnow, nullable=False
     )
+
+    # Set while the claim is in the recycle bin.
+    deleted_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
 
     farmer: Mapped[Farmer | None] = relationship(back_populates="submissions")
     influencer: Mapped[Influencer | None] = relationship(back_populates="submissions")
@@ -104,6 +110,8 @@ class Invoice(Base):
     amount: Mapped[float | None] = mapped_column(Float, nullable=True)
     confidence: Mapped[float | None] = mapped_column(Float, nullable=True)
     extracted_json: Mapped[str | None] = mapped_column(Text, nullable=True)
+    # The admin's corrected reading; extracted_json always keeps the AI's own.
+    corrected_json: Mapped[str | None] = mapped_column(Text, nullable=True)
     duplicate_of_id: Mapped[str | None] = mapped_column(String, nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow, nullable=False)
 

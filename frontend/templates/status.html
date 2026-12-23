@@ -1,5 +1,5 @@
 {% extends "base.html" %}
-{% block title %}Check claim status · Mahadhan{% endblock %}
+{% block title %}{{ t('status.title') }} · Mahadhan{% endblock %}
 {% block content %}
 <div class="claim-page">
   <header class="claim-top">
@@ -11,20 +11,21 @@
       </svg>
       <span class="landing-brand-text">
         <span class="landing-brand-name">Mahadhan</span>
-        <span class="landing-brand-sub">rewards</span>
+        <span class="landing-brand-sub">{{ t('brand_sub') }}</span>
       </span>
     </a>
-    <a class="claim-arrival" href="/claim?source=whatsapp">Submit a new claim</a>
+    {% include "_farmer_language.html" %}
+    <a class="claim-arrival" href="/claim?source=whatsapp">{{ t('status.new_claim') }}</a>
   </header>
 
   <main id="main" class="claim-layout">
-    <aside class="claim-aside" aria-label="About claim status">
+    <aside class="claim-aside" aria-label="{{ t('status.about') }}">
       <figure class="claim-aside-photo">
         <img
           src="/static/hero-farmer.jpg"
           width="412"
           height="250"
-          alt="A farmer in a green field holding a phone and giving a thumbs up"
+          alt="{{ t('hero_alt') }}"
         />
       </figure>
       <ul class="claim-aside-points">
@@ -36,8 +37,8 @@
             </svg>
           </span>
           <span>
-            <strong>Verify with OTP</strong>
-            <span>using the mobile number on your claim.</span>
+            <strong>{{ t('status.verify') }}</strong>
+            <span>{{ t('status.verify_text') }}</span>
           </span>
         </li>
         <li>
@@ -48,8 +49,8 @@
             </svg>
           </span>
           <span>
-            <strong>Track Every Bill</strong>
-            <span>approved, under review, or rejected.</span>
+            <strong>{{ t('status.track') }}</strong>
+            <span>{{ t('status.track_text') }}</span>
           </span>
         </li>
       </ul>
@@ -57,10 +58,9 @@
 
     <div class="claim-main">
       <header class="claim-intro">
-        <h1>Check your <span>invoice claim</span> status</h1>
+        <h1>{{ t.html('status.heading_html') }}</h1>
         <p>
-          Enter the mobile number you used when submitting your bill, verify with OTP,
-          and view the status of your claims.
+          {{ t('status.intro') }}
         </p>
       </header>
 
@@ -73,11 +73,11 @@
                 <path d="M11 17.8h2" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/>
               </svg>
             </span>
-            Mobile verification
+            {{ t('status.group') }}
           </legend>
           <div class="status-form-row">
             <div class="field">
-              <label for="status-mobile">Mobile number <span class="req" aria-hidden="true">*</span></label>
+              <label for="status-mobile">{{ t('status.mobile') }} <span class="req" aria-hidden="true">*</span></label>
               <input
                 id="status-mobile"
                 name="mobile"
@@ -86,16 +86,16 @@
                 autocomplete="tel-national"
                 pattern="[6-9][0-9]{9}"
                 maxlength="10"
-                placeholder="Enter 10 digit mobile number"
+                placeholder="{{ t('claim.mobile_ph') }}"
                 required
               />
             </div>
-            <button id="status-send-otp" type="button" class="button status-otp-btn">Send OTP</button>
+            <button id="status-send-otp" type="button" class="button status-otp-btn">{{ t('status.send') }}</button>
           </div>
 
           <div id="status-otp-group" class="status-form-row" hidden>
             <div class="field">
-              <label for="status-otp">Enter OTP <span class="req" aria-hidden="true">*</span></label>
+              <label for="status-otp">{{ t('status.otp') }} <span class="req" aria-hidden="true">*</span></label>
               <input
                 id="status-otp"
                 name="code"
@@ -103,12 +103,12 @@
                 inputmode="numeric"
                 autocomplete="one-time-code"
                 maxlength="6"
-                placeholder="Enter 6 digit OTP"
+                placeholder="{{ t('status.otp_ph') }}"
               />
               <p id="status-otp-hint" class="hint" hidden></p>
             </div>
             <button id="status-check-btn" type="submit" class="claim-submit-btn status-check-btn">
-              Check Status
+              {{ t('status.check') }}
               <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
                 <path d="M5 12h12m0 0-4.5-4.5M17 12l-4.5 4.5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
               </svg>
@@ -127,5 +127,6 @@
 </div>
 {% endblock %}
 {% block scripts %}
-<script src="/static/status.js?v=2"></script>
+{% include "_farmer_messages.html" %}
+<script src="/static/status.js?v=3"></script>
 {% endblock %}

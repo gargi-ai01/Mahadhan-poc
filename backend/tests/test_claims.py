@@ -9,99 +9,27 @@ from __future__ import annotations
 
 import hashlib
 import hmac
-import itertools
-import os
-import tempfile
 import unittest
 from datetime import datetime
-from pathlib import Path
 
-# Configure before the app (and its cached settings and engine) is imported.
-_TMP = Path(tempfile.mkdtemp(prefix="mahadhan-test-"))
-os.environ.update(
-    {
-        "APP_ENV": "development",
-        "DATABASE_URL": f"sqlite:///{(_TMP / 'test.db').as_posix()}",
-        "UPLOADS_DIR": str(_TMP / "uploads"),
-        "GEMINI_API_KEY": "",
-        "OTP_DEV_MODE": "true",
-        "MAHADHAN_API_MOCK": "true",
-        "ADMIN_PASSWORD": "test-admin-password",
-        "ADMIN_SESSION_SECRET": "t" * 40,
-        "WHATSAPP_APP_SECRET": "",
-    }
-)
+from tests.support import PASSWORD, ApiTestCase, FailingMahadhanClient, new_mobile
 
-from fastapi.testclient import TestClient  # noqa: E402
-from pydantic import ValidationError  # noqa: E402
+from pydantic import ValidationError
 
-from app.api.deps import get_mahadhan_client  # noqa: E402
-from app.core.config import Settings, get_settings  # noqa: E402
-from app.core.database import SessionLocal  # noqa: E402
-from app.core.errors import UpstreamError  # noqa: E402
-from app.core.templating import format_datetime  # noqa: E402
-from app.main import app  # noqa: E402
-from app.models import AuditEvent, Invoice, Reward  # noqa: E402
-from app.schemas.ocr import UNREADABLE_MAX_CONFIDENCE, ExtractedInvoice, InvoiceFields  # noqa: E402
-from app.services import fraud, whatsapp  # noqa: E402
-from app.services.admin_auth import LOGIN_FAILED  # noqa: E402
-from app.services.fraud import FraudSignal  # noqa: E402
-from app.services.validation import validate_extracted_invoice  # noqa: E402
-
-PASSWORD = "test-admin-password"
-_mobiles = itertools.count(1)
-_files = itertools.count(1)
+from app.api.deps import get_mahadhan_client
+from app.core.config import Settings, get_settings
+from app.core.database import SessionLocal
+from app.core.templating import format_datetime
+from app.main import app
+from app.models import AuditEvent, Invoice, Reward
+from app.schemas.ocr import UNREADABLE_MAX_CONFIDENCE, ExtractedInvoice, InvoiceFields
+from app.services import fraud, whatsapp
+from app.services.admin_auth import LOGIN_FAILED
+from app.services.fraud import FraudSignal
+from app.services.validation import validate_extracted_invoice
 
 
-def new_mobile() -> str:
-    return f"98{next(_mobiles):08d}"
-
-
-class FailingMahadhanClient:
-    def credit_points(self, **_: object) -> None:
-        raise UpstreamError(detail="simulated outage")
-
-
-class ClaimApiTests(unittest.TestCase):
-    client: TestClient
-
-    @classmethod
-    def setUpClass(cls) -> None:
-        cls._ctx = TestClient(app)
-        cls.client = cls._ctx.__enter__()  # runs the lifespan: schema + seed
-
-    @classmethod
-    def tearDownClass(cls) -> None:
-        cls._ctx.__exit__(None, None, None)
-
-    def setUp(self) -> None:
-        self.client.cookies.clear()
-        app.dependency_overrides.clear()
-
-    # helpers ---------------------------------------------------------------
-
-    def claim(
-        self, *, name: str = "urea-invoice", size: int = 1200, mobile: str | None = None,
-        pin: str = "411001", ext: str = ".jpg",
-    ) -> dict:
-        file_name = f"{name}-{next(_files)}{ext}"
-        response = self.client.post(
-            "/api/v1/claims",
-            data={"farmerName": "Test Farmer", "pinCode": pin, "mobile": mobile or new_mobile()},
-            files={"invoice": (file_name, b"x" * size, "image/jpeg")},
-        )
-        return {"status_code": response.status_code, **response.json()}
-
-    def login(self) -> None:
-        response = self.client.post("/api/v1/admin/login", json={"password": PASSWORD})
-        self.assertEqual(response.status_code, 200, response.text)
-
-    def review(self, submission_id: str, decision: str) -> dict:
-        response = self.client.post(
-            f"/api/v1/admin/submissions/{submission_id}/review", json={"decision": decision}
-        )
-        return {"status_code": response.status_code, **response.json()}
-
+class ClaimApiTests(ApiTestCase):
     # fraud routing (the original bug) --------------------------------------
 
     def test_clean_claim_is_auto_credited(self) -> None:
@@ -113,7 +41,9 @@ class ClaimApiTests(unittest.TestCase):
         result = self.claim(size=500)  # FILE_TOO_SMALL is a review signal
         self.assertEqual(result["submission"]["status"], "MANUAL_REVIEW")
         self.assertIsNone(result["submission"]["transactionId"])
-        self.assertIn("unusually small", result["submission"]["rejectionReason"])
+        self.assertEqual(result["submission"]["reason"], "being_checked")
+        stored = self.stored(result["submission"]["id"])
+        self.assertIn("unusually small", stored.rejection_reason)
 
     def test_unknown_region_pin_holds_claim_for_review(self) -> None:
         result = self.claim(pin="990001")
@@ -162,12 +92,15 @@ class ClaimApiTests(unittest.TestCase):
     def test_blank_and_unreadable_invoices_go_to_manual_review_with_low_confidence(self) -> None:
         first = self.claim(name="blank-invoice")["submission"]
         second = self.claim(name="unreadable-invoice")["submission"]
-        self.assertIn("Image is blank.", first["rejectionReason"])
-        self.assertIn("Invoice is unreadable.", second["rejectionReason"])
+        self.assertIn("Image is blank.", self.stored(first["id"]).rejection_reason)
+        self.assertIn("Invoice is unreadable.", self.stored(second["id"]).rejection_reason)
         for case in (first, second):
             self.assertEqual(case["status"], "MANUAL_REVIEW")
-            self.assertEqual(case["points"], 0)
-            self.assertLessEqual(case["confidence"], UNREADABLE_MAX_CONFIDENCE)
+            self.assertEqual(case["reason"], "unclear_photo")
+            self.assertEqual(self.stored(case["id"]).points_calculated, 0)
+            self.assertLessEqual(
+                self.stored(case["id"]).invoice.confidence, UNREADABLE_MAX_CONFIDENCE
+            )
             self.assertIsNone(case["transactionId"])
 
     def test_unreadable_schema_caps_confidence(self) -> None:

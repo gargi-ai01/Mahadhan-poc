@@ -21,6 +21,8 @@
       data-sub-claims="Latest {{ d.submissions | length }} claims. Filter by status or search."
       data-sub-figures="All claims to date. Value and points count credited claims only."
       data-sub-influencers="Ranked by points credited from their link."
+      data-sub-products="Which products earn points, and how many."
+      data-sub-bin="Deleted claims and influencers. Restore them here."
       data-sub-outbox="Logged here until the WhatsApp provider is connected."
     >
       <header class="admin-page-head">
@@ -40,6 +42,8 @@
           {% endif %}
         </div>
       </header>
+
+      {% include "_admin_messages.html" %}
 
       <div id="review" class="admin-view admin-overview-shell" data-admin-view="review">
         <div class="admin-overview-main">
@@ -302,6 +306,7 @@
                 <th scope="col">Confidence</th>
                 <th scope="col">Status</th>
                 <th scope="col" class="col-extra">Submitted</th>
+                <th scope="col"><span class="sr-only">Actions</span></th>
               </tr>
             </thead>
             <tbody>
@@ -343,16 +348,20 @@
                 </td>
                 <td><span class="{{ item.status | status_class }}">{{ item.status | status_label }}</span></td>
                 <td class="tnum col-extra"><span class="cell-sub">{{ item.created_at | dt }}</span></td>
+                <td>
+                  {% set claim_label = (item.invoice.invoice_number if item.invoice and item.invoice.invoice_number else "claim with no invoice number") ~ " from " ~ item.farmer_name %}
+                  <button type="button" class="button button-danger" data-action="/api/v1/admin/submissions/{{ item.id }}" data-method="DELETE" data-confirm="Delete {{ claim_label }}?&#10;&#10;It moves to the recycle bin and can be restored.{% if item.status == 'CREDITED' %}&#10;&#10;The {{ item.points_calculated or 0 }} credited points will be taken back from the farmer.{% endif %}" data-done="{{ claim_label }} moved to the recycle bin." aria-label="Delete {{ claim_label }}">Delete</button>
+                </td>
               </tr>
               {% else %}
               <tr>
-                <td colspan="7" class="empty">
+                <td colspan="8" class="empty">
                   No claims yet. Open the claim page and submit a test invoice.
                 </td>
               </tr>
               {% endfor %}
               <tr id="claims-none" hidden>
-                <td colspan="7" class="empty">No claims match this filter among the latest {{ d.submissions | length }}.</td>
+                <td colspan="8" class="empty">No claims match this filter among the latest {{ d.submissions | length }}.</td>
               </tr>
             </tbody>
           </table>
@@ -446,47 +455,11 @@
         </div>
       </section>
 
-      <section id="influencers" class="admin-panel admin-view" data-admin-view="influencers" aria-labelledby="influencers-title" hidden>
-        <div class="admin-panel-head">
-          <div>
-            <h2 id="influencers-title">Influencers</h2>
-            <p>Ranked by points credited from their link.</p>
-          </div>
-        </div>
-        <div class="table-wrap">
-          <table class="admin-table">
-            <thead>
-              <tr>
-                <th scope="col">Influencer</th>
-                <th scope="col" class="num">Link opens</th>
-                <th scope="col" class="num">Claims</th>
-                <th scope="col" class="num">Farmers</th>
-                <th scope="col" class="num">Credited</th>
-                <th scope="col" class="num">Invoice value</th>
-                <th scope="col" class="num">Points</th>
-              </tr>
-            </thead>
-            <tbody>
-              {% for row in d.leaderboard %}
-              <tr>
-                <td>
-                  <span style="font-weight: 600;">{{ row.name }}</span>
-                  <div class="cell-sub"><a href="/claim?ref={{ row.referral_id }}">/claim?ref={{ row.referral_id }}</a></div>
-                </td>
-                <td class="num">{{ row.opens }}</td>
-                <td class="num">{{ row.submissions }}</td>
-                <td class="num">{{ row.unique_farmers }}</td>
-                <td class="num">{{ row.credited }}</td>
-                <td class="num">{{ row.invoice_value | inr }}</td>
-                <td class="num"><strong>{{ row.points }}</strong></td>
-              </tr>
-              {% else %}
-              <tr><td colspan="7" class="empty">No active influencers.</td></tr>
-              {% endfor %}
-            </tbody>
-          </table>
-        </div>
-      </section>
+      {% include "_admin_influencers.html" %}
+
+      {% include "_admin_products.html" %}
+
+      {% include "_admin_bin.html" %}
 
       <section id="outbox" class="admin-panel admin-view" data-admin-view="outbox" aria-labelledby="outbox-title" hidden>
         <div class="admin-panel-head">
@@ -525,5 +498,7 @@
 </div>
 {% endblock %}
 {% block scripts %}
-<script src="/static/admin.js?v=2"></script>
+<script src="/static/admin.js?v=3"></script>
+<script type="module" src="/static/admin-actions.js?v=1"></script>
+<script src="/static/admin-nav.js?v=1"></script>
 {% endblock %}

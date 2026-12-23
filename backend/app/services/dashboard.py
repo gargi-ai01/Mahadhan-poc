@@ -6,7 +6,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 
-from sqlalchemy import distinct, func
+from sqlalchemy import and_, distinct, func
 from sqlalchemy.orm import Session, joinedload
 
 from app.core.config import Settings
@@ -17,22 +17,29 @@ from app.models import (
     InvoiceLine,
     LinkClick,
     OutboundMessage,
+    Product,
     Reward,
     RewardStatus,
     Submission,
     SubmissionStatus,
 )
 from app.models.submission import DECIDABLE_STATUSES
+from app.services.products import list_products
 
 RECENT_SUBMISSIONS = 50
 RECENT_MESSAGES = 20
 TOP_PIN_CODES = 8
 
+# Claims in the recycle bin are left out of every list and figure.
+_LIVE = Submission.deleted_at.is_(None)
+
 
 @dataclass(frozen=True)
 class LeaderboardRow:
+    id: str
     referral_id: str
     name: str
+    active: bool
     opens: int
     submissions: int
     credited: int
@@ -60,11 +67,15 @@ class DashboardData:
     queue: list[Submission]  # cases waiting for an admin, oldest first
     submissions: list[Submission]
     outbound: list[OutboundMessage]
+    products: list[Product]
+    trashed_claims: list[Submission]
+    trashed_influencers: list[Influencer]
 
 
 def _farmer_figures(db: Session) -> tuple[int, int, list[tuple[str, int]]]:
     per_mobile = (
         db.query(Submission.mobile, func.count(Submission.id).label("n"))
+        .filter(_LIVE)
         .group_by(Submission.mobile)
         .subquery()
     )
@@ -72,6 +83,7 @@ def _farmer_figures(db: Session) -> tuple[int, int, list[tuple[str, int]]]:
     repeat = db.query(func.count()).select_from(per_mobile).filter(per_mobile.c.n > 1).scalar() or 0
     pins = (
         db.query(Submission.pin_code, func.count(distinct(Submission.mobile)))
+        .filter(_LIVE)
         .group_by(Submission.pin_code)
         .order_by(func.count(distinct(Submission.mobile)).desc())
         .limit(TOP_PIN_CODES)
@@ -81,7 +93,7 @@ def _farmer_figures(db: Session) -> tuple[int, int, list[tuple[str, int]]]:
 
 
 def _purchase_figures(db: Session) -> tuple[float, list[tuple[str, float, float]]]:
-    credited = Submission.status == SubmissionStatus.CREDITED
+    credited = and_(Submission.status == SubmissionStatus.CREDITED, _LIVE)
     value = (
         db.query(func.coalesce(func.sum(Invoice.amount), 0)).join(Submission).filter(credited).scalar()
     )
@@ -102,15 +114,22 @@ def _purchase_figures(db: Session) -> tuple[float, list[tuple[str, float, float]
 
 
 def _exception_figures(db: Session, settings: Settings) -> tuple[int, int, int]:
-    duplicates = db.query(func.count(Invoice.id)).filter(Invoice.duplicate_of_id.isnot(None)).scalar()
+    duplicates = (
+        db.query(func.count(Invoice.id))
+        .join(Submission)
+        .filter(Invoice.duplicate_of_id.isnot(None), _LIVE)
+        .scalar()
+    )
     low_confidence = (
         db.query(func.count(Invoice.id))
-        .filter(Invoice.confidence < settings.ai_confidence_threshold)
+        .join(Submission)
+        .filter(Invoice.confidence < settings.ai_confidence_threshold, _LIVE)
         .scalar()
     )
     flagged = (
         db.query(func.count(distinct(AuditEvent.submission_id)))
-        .filter(AuditEvent.action == "FRAUD_SIGNALS")
+        .join(Submission)
+        .filter(AuditEvent.action == "FRAUD_SIGNALS", _LIVE)
         .scalar()
     )
     return duplicates or 0, low_confidence or 0, flagged or 0
@@ -130,7 +149,7 @@ def _leaderboard(db: Session) -> list[LeaderboardRow]:
             func.count(Submission.id),
             func.count(distinct(Submission.mobile)),
         )
-        .filter(Submission.influencer_id.isnot(None))
+        .filter(Submission.influencer_id.isnot(None), _LIVE)
         .group_by(Submission.influencer_id)
         .all()
     }
@@ -146,18 +165,21 @@ def _leaderboard(db: Session) -> list[LeaderboardRow]:
         .filter(
             Submission.influencer_id.isnot(None),
             Submission.status == SubmissionStatus.CREDITED,
+            _LIVE,
         )
         .group_by(Submission.influencer_id)
         .all()
     }
     rows = []
-    for influencer in db.query(Influencer).filter(Influencer.active.is_(True)).all():
+    for influencer in db.query(Influencer).filter(Influencer.deleted_at.is_(None)).all():
         count, farmers = submitted.get(influencer.id, (0, 0))
         approved, points, value = credited.get(influencer.id, (0, 0, 0))
         rows.append(
             LeaderboardRow(
+                id=influencer.id,
                 referral_id=influencer.referral_id,
                 name=influencer.name,
+                active=influencer.active,
                 opens=opens.get(influencer.id, 0),
                 submissions=count,
                 credited=approved,
@@ -172,11 +194,16 @@ def _leaderboard(db: Session) -> list[LeaderboardRow]:
 
 def build_dashboard(db: Session, settings: Settings) -> DashboardData:
     status_counts = dict(
-        db.query(Submission.status, func.count(Submission.id)).group_by(Submission.status).all()
+        db.query(Submission.status, func.count(Submission.id))
+        .filter(_LIVE)
+        .group_by(Submission.status)
+        .all()
     )
     points_by_status = {
         status: int(points)
         for status, points in db.query(Reward.status, func.coalesce(func.sum(Reward.points), 0))
+        .join(Submission)
+        .filter(_LIVE)
         .group_by(Reward.status)
         .all()
     }
@@ -186,7 +213,7 @@ def build_dashboard(db: Session, settings: Settings) -> DashboardData:
     queue = (
         db.query(Submission)
         .options(joinedload(Submission.invoice))
-        .filter(Submission.status.in_([status.value for status in DECIDABLE_STATUSES]))
+        .filter(Submission.status.in_([status.value for status in DECIDABLE_STATUSES]), _LIVE)
         .order_by(Submission.created_at.asc())
         .limit(RECENT_SUBMISSIONS)
         .all()
@@ -194,6 +221,7 @@ def build_dashboard(db: Session, settings: Settings) -> DashboardData:
     submissions = (
         db.query(Submission)
         .options(joinedload(Submission.invoice), joinedload(Submission.reward))
+        .filter(_LIVE)
         .order_by(Submission.created_at.desc())
         .limit(RECENT_SUBMISSIONS)
         .all()
@@ -201,11 +229,29 @@ def build_dashboard(db: Session, settings: Settings) -> DashboardData:
     outbound = (
         db.query(OutboundMessage).order_by(OutboundMessage.created_at.desc()).limit(RECENT_MESSAGES).all()
     )
-    avg_confidence = db.query(func.avg(Invoice.confidence)).filter(Invoice.confidence.isnot(None)).scalar()
+    trashed_claims = (
+        db.query(Submission)
+        .options(joinedload(Submission.invoice), joinedload(Submission.reward))
+        .filter(Submission.deleted_at.isnot(None))
+        .order_by(Submission.deleted_at.desc())
+        .all()
+    )
+    trashed_influencers = (
+        db.query(Influencer)
+        .filter(Influencer.deleted_at.isnot(None))
+        .order_by(Influencer.deleted_at.desc())
+        .all()
+    )
+    avg_confidence = (
+        db.query(func.avg(Invoice.confidence))
+        .join(Submission)
+        .filter(Invoice.confidence.isnot(None), _LIVE)
+        .scalar()
+    )
     queue_invoice_value = float(
         db.query(func.coalesce(func.sum(Invoice.amount), 0))
         .join(Submission)
-        .filter(Submission.status.in_([status.value for status in DECIDABLE_STATUSES]))
+        .filter(Submission.status.in_([status.value for status in DECIDABLE_STATUSES]), _LIVE)
         .scalar()
         or 0
     )
@@ -227,6 +273,9 @@ def build_dashboard(db: Session, settings: Settings) -> DashboardData:
         queue=queue,
         submissions=submissions,
         outbound=outbound,
+        products=list_products(db),
+        trashed_claims=trashed_claims,
+        trashed_influencers=trashed_influencers,
     )
 
 
@@ -239,7 +288,7 @@ def load_case(db: Session, submission_id: str) -> tuple[Submission, list[AuditEv
             joinedload(Submission.influencer),
             joinedload(Submission.audit_events),
         )
-        .filter(Submission.id == submission_id)
+        .filter(Submission.id == submission_id, _LIVE)
         .first()
     )
     if submission is None:

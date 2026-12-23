@@ -4,6 +4,12 @@ const noteField = document.getElementById("note");
 const buttons = box.querySelectorAll("button[data-decision]");
 
 async function decide(decision) {
+  const correction = document.getElementById("correction-form");
+  if (correction && !correction.hidden) {
+    errorBox.textContent = "Save or cancel your corrections first.";
+    errorBox.hidden = false;
+    return;
+  }
   if (decision === "reject" && !window.confirm("Reject this invoice? The farmer gets no points.")) {
     return;
   }

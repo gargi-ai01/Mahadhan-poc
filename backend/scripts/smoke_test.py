@@ -79,7 +79,7 @@ def main() -> None:
     dup_payload = duplicate.json()
     if not dup_payload.get("ok") or dup_payload["submission"]["status"] != "MANUAL_REVIEW":
         fail(f"duplicate was not held for review: {duplicate.text}")
-    if "Duplicate invoice" not in (dup_payload["submission"].get("rejectionReason") or ""):
+    if dup_payload["submission"].get("reason") != "already_claimed":
         fail("duplicate reason missing")
 
     # Interim rule: a clear bill with no matching product is credited at default points.
@@ -135,6 +135,20 @@ def main() -> None:
     )
     if approved.status_code != 200 or approved.json()["submission"]["status"] != "CREDITED":
         fail(f"admin approve failed: {approved.text}")
+
+    if client.delete(f"/api/v1/admin/submissions/{review_id}").status_code != 200:
+        fail("delete to recycle bin failed")
+    restored = client.post(f"/api/v1/admin/submissions/{review_id}/restore")
+    if restored.status_code != 200 or restored.json()["submission"]["status"] != "CREDITED":
+        fail(f"restore failed: {restored.text}")
+
+    report = client.get("/api/v1/admin/reports/claims.xlsx")
+    if report.status_code != 200 or not report.content.startswith(b"PK"):
+        fail("excel report failed")
+
+    client.get("/language", params={"to": "mr"})
+    if '<html lang="mr">' not in client.get("/claim").text:
+        fail("marathi claim page missing")
 
     webhook_verify = client.get(
         "/api/v1/whatsapp/webhook",

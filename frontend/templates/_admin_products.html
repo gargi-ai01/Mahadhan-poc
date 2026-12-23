@@ -1,0 +1,75 @@
+<section id="products" class="admin-panel admin-view" data-admin-view="products" aria-labelledby="products-title" hidden>
+  <div class="admin-panel-head">
+    <div>
+      <h2 id="products-title">Products and points</h2>
+      <p>New points apply to new claims, and to claims corrected from now on. Points already credited do not change.</p>
+    </div>
+    <button type="button" class="ts-button" data-dialog="product-dialog" data-title="New product" data-action="/api/v1/admin/products" data-method="POST">New product</button>
+  </div>
+  <p class="notice notice-warn">For now, a clear bill with none of these products still earns {{ default_points }} points per unit.</p>
+  <div class="table-wrap">
+    <table class="admin-table">
+      <thead>
+        <tr>
+          <th scope="col">Product</th>
+          <th scope="col">Matching words on the bill</th>
+          <th scope="col" class="num">Points per unit</th>
+          <th scope="col">State</th>
+          <th scope="col"><span class="sr-only">Actions</span></th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for product in d.products %}
+        {% set url = "/api/v1/admin/products/" ~ product.id %}
+        <tr>
+          <td><strong>{{ product.name }}</strong><div class="cell-sub">{{ product.sku }}</div></td>
+          <td>{{ product.keywords | replace(",", ", ") }}</td>
+          <td class="num"><strong>{{ product.points_per_unit }}</strong></td>
+          <td><span class="admin-pill{% if not product.active %} admin-pill-off{% endif %}">{{ "On" if product.active else "Off" }}</span></td>
+          <td>
+            <div class="row-actions">
+              <button type="button" class="button" data-dialog="product-dialog" data-title="Edit {{ product.sku }}" data-action="{{ url }}" data-method="PATCH" data-fill="{{ {'name': product.name, 'keywords': product.keywords | replace(',', ', '), 'pointsPerUnit': product.points_per_unit} | tojson | forceescape }}" aria-label="Edit {{ product.name }}">Edit</button>
+              {% if product.active %}
+              <button type="button" class="button" data-action="{{ url }}" data-method="PATCH" data-body='{"active":false}' data-confirm="Switch off {{ product.name }}?&#10;&#10;New bills will no longer match it." data-done="{{ product.name }} is off." aria-label="Switch off {{ product.name }}">Switch off</button>
+              {% else %}
+              <button type="button" class="button" data-action="{{ url }}" data-method="PATCH" data-body='{"active":true}' data-done="{{ product.name }} is on." aria-label="Switch on {{ product.name }}">Switch on</button>
+              {% endif %}
+            </div>
+          </td>
+        </tr>
+        {% else %}
+        <tr><td colspan="5" class="empty">No products yet. Add the first one.</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+
+  <dialog id="product-dialog" class="admin-dialog" aria-labelledby="product-dialog-title">
+    <form>
+      <h2 id="product-dialog-title">New product</h2>
+      <div class="field" data-add-only>
+        <label for="product-sku">Product code</label>
+        <input id="product-sku" name="sku" maxlength="30" pattern="[A-Za-z0-9\-]{3,30}" title="3 to 30 letters, numbers or hyphens" autocomplete="off" required aria-describedby="product-sku-hint" />
+        <p class="hint" id="product-sku-hint">For example MAH-POTASH-50. It cannot be changed later.</p>
+      </div>
+      <div class="field">
+        <label for="product-name">Product name</label>
+        <input id="product-name" name="name" maxlength="100" pattern=".*\S.*" title="Enter a name" autocomplete="off" required />
+      </div>
+      <div class="field">
+        <label for="product-keywords">Matching words</label>
+        <input id="product-keywords" name="keywords" maxlength="500" pattern=".*\S.*" title="Enter at least one word" autocomplete="off" required aria-describedby="product-keywords-hint" />
+        <p class="hint" id="product-keywords-hint">Words printed on the bill for this product, separated by commas. For example: mahadhan potash, potash 50</p>
+      </div>
+      <div class="field">
+        <label for="product-points">Points per unit</label>
+        <input id="product-points" name="pointsPerUnit" type="number" inputmode="numeric" min="1" max="10000" step="1" required />
+      </div>
+      <p class="notice notice-error" role="alert" hidden></p>
+      <div class="row-actions">
+        <button type="submit" class="ts-button">Save</button>
+        <button type="button" class="button" data-close>Cancel</button>
+      </div>
+    </form>
+  </dialog>
+</section>

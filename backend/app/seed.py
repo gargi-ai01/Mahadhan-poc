@@ -1,6 +1,7 @@
 """
 Module: app.seed
-Purpose: Create the schema and upsert reference data (influencers, products).
+Purpose: Create the schema and add missing reference data (influencers, products).
+Rows that exist are left alone, so admin edits survive a restart.
 Run directly with `python -m app.seed`.
 """
 from __future__ import annotations
@@ -49,22 +50,12 @@ PRODUCTS = [
 
 def seed_database(db: Session) -> None:
     for item in INFLUENCERS:
-        influencer = db.query(Influencer).filter_by(referral_id=item["referral_id"]).first()
-        if influencer is None:
+        if db.query(Influencer).filter_by(referral_id=item["referral_id"]).first() is None:
             db.add(Influencer(**item, active=True))
-        else:
-            influencer.name = item["name"]
-            influencer.active = True
 
     for item in PRODUCTS:
-        product = db.query(Product).filter_by(sku=item["sku"]).first()
-        if product is None:
+        if db.query(Product).filter_by(sku=item["sku"]).first() is None:
             db.add(Product(**item, active=True))
-        else:
-            product.name = item["name"]
-            product.keywords = item["keywords"]
-            product.points_per_unit = item["points_per_unit"]
-            product.active = True
     db.commit()
 
 

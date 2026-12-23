@@ -40,6 +40,12 @@
       </svg>
       <span>Figures</span>
     </a>
+    <a href="/admin/reports" class="admin-nav-link{% if path == '/admin/reports' %} is-active{% endif %}"{% if path == '/admin/reports' %} aria-current="page"{% endif %}>
+      <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+        <path d="M12 4v10m0 0 4-4m-4 4-4-4M5 19h14" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
+      </svg>
+      <span>Reports</span>
+    </a>
     <p class="admin-nav-group">Programme</p>
     <a href="/admin#influencers" class="admin-nav-link" data-admin-nav="influencers">
       <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
@@ -49,11 +55,23 @@
       </svg>
       <span>Influencers</span>
     </a>
+    <a href="/admin#products" class="admin-nav-link" data-admin-nav="products">
+      <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+        <path d="M12 3.5 19.5 7.5v9L12 20.5 4.5 16.5v-9L12 3.5ZM4.5 7.5 12 11.5l7.5-4M12 11.5v9" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
+      </svg>
+      <span>Products</span>
+    </a>
     <a href="/admin#outbox" class="admin-nav-link" data-admin-nav="outbox">
       <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
         <path d="M4.5 7.5 12 12.2 19.5 7.5M5 18h14a1.5 1.5 0 0 0 1.5-1.5v-9A1.5 1.5 0 0 0 19 6H5a1.5 1.5 0 0 0-1.5 1.5v9A1.5 1.5 0 0 0 5 18Z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/>
       </svg>
       <span>Outbox</span>
+    </a>
+    <a href="/admin#bin" class="admin-nav-link" data-admin-nav="bin">
+      <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+        <path d="M4.5 7h15M9.5 7V4.5h5V7M6.5 7l1 12.5h9l1-12.5M10.5 10.5v5.5M13.5 10.5v5.5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
+      </svg>
+      <span>Recycle bin</span>
     </a>
   </nav>
 

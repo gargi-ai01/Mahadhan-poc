@@ -1,0 +1,81 @@
+{% extends "base.html" %}
+{% block title %}Reports · Mahadhan admin{% endblock %}
+{% block content %}
+{% macro options(name, items) %}
+<option value="">All</option>
+{% for value, label in items %}<option value="{{ value }}"{% if filters[name] == value %} selected{% endif %}>{{ label }}</option>{% endfor %}
+{% endmacro %}
+<div class="admin-app">
+  {% include "_admin_bar.html" %}
+  <div class="admin-body">
+    <main id="main" class="admin-main">
+      <header class="admin-page-head">
+        <div>
+          <h1>Reports</h1>
+          <p>Filter claims, then download them as an Excel file.</p>
+        </div>
+      </header>
+
+      <form class="admin-panel report-form" method="get" action="/admin/reports">
+        <div class="field"><label for="r-from">From</label><input id="r-from" type="date" name="from" value="{{ filters.date_from }}" /></div>
+        <div class="field"><label for="r-to">To</label><input id="r-to" type="date" name="to" value="{{ filters.date_to }}" /></div>
+        <div class="field"><label for="r-pin">Region (PIN starts with)</label><input id="r-pin" name="pin" inputmode="numeric" maxlength="6" pattern="[0-9]{1,6}" title="1 to 6 digits, for example 411" value="{{ filters.pin }}" /></div>
+        <div class="field"><label for="r-campaign">Campaign</label><select id="r-campaign" name="campaign">{% set ns = namespace(items=[]) %}{% for c in choices.campaigns %}{% set ns.items = ns.items + [(c, c)] %}{% endfor %}{{ options("campaign", ns.items) }}</select></div>
+        <div class="field"><label for="r-source">Source</label><select id="r-source" name="source">{% set ns = namespace(items=[]) %}{% for c in choices.sources %}{% set ns.items = ns.items + [(c, c | channel_label)] %}{% endfor %}{{ options("source", ns.items) }}</select></div>
+        <div class="field"><label for="r-influencer">Influencer</label><select id="r-influencer" name="influencer">{% set ns = namespace(items=[]) %}{% for i in choices.influencers %}{% set ns.items = ns.items + [(i.referral_id, i.referral_id ~ " · " ~ i.name ~ (" (deleted)" if i.deleted_at else ""))] %}{% endfor %}{{ options("influencer", ns.items) }}</select></div>
+        <div class="field"><label for="r-status">Status</label><select id="r-status" name="status">{% set ns = namespace(items=[]) %}{% for s in choices.statuses %}{% set ns.items = ns.items + [(s.value, s.value | status_label)] %}{% endfor %}{{ options("status", ns.items) }}</select></div>
+        <div class="row-actions">
+          <button type="submit" class="ts-button">Show claims</button>
+          <a class="button" href="/admin/reports">Clear</a>
+        </div>
+      </form>
+
+      {% if error %}
+      <p class="notice notice-error" role="alert">{{ error }}</p>
+      {% else %}
+      <section class="admin-panel" aria-labelledby="report-title">
+        <div class="admin-panel-head">
+          <h2 id="report-title">{{ summary.claims }} {{ "claim" if summary.claims == 1 else "claims" }}</h2>
+          {% if summary.claims %}
+          <a class="ts-button" href="/api/v1/admin/reports/claims.xlsx{% if query %}?{{ query }}{% endif %}" download>Download Excel</a>
+          {% endif %}
+        </div>
+        <dl class="admin-figures">
+          <div><dt>Farmers</dt><dd>{{ summary.farmers }}</dd></div>
+          <div><dt>Invoice value, all statuses</dt><dd>{{ summary.invoice_value | inr }}</dd></div>
+          <div><dt>Points credited</dt><dd>{{ summary.points_credited }}</dd></div>
+        </dl>
+        <div class="table-wrap">
+          <table class="admin-table">
+            <thead>
+              <tr>
+                <th scope="col">Invoice</th><th scope="col">Farmer</th><th scope="col">PIN code</th><th scope="col">Source</th>
+                <th scope="col" class="num">Amount</th><th scope="col" class="num">Points</th><th scope="col">Status</th><th scope="col">Submitted</th>
+              </tr>
+            </thead>
+            <tbody>
+              {% for item in rows %}
+              <tr>
+                <td><a class="row-link" href="/admin/submissions/{{ item.id }}">{{ item.invoice.invoice_number if item.invoice and item.invoice.invoice_number else "No invoice number" }}</a></td>
+                <td>{{ item.farmer_name }}<div class="cell-sub tnum">{{ item.mobile }}</div></td>
+                <td class="tnum">{{ item.pin_code }}</td>
+                <td>{{ item.channel | channel_label }}{% if item.campaign_id or item.referral_id %}<div class="cell-sub">{{ item.campaign_id or item.referral_id }}</div>{% endif %}</td>
+                <td class="num">{{ (item.invoice.amount if item.invoice else none) | inr }}</td>
+                <td class="num">{{ item.points_calculated if item.points_calculated is not none else "—" }}</td>
+                <td><span class="{{ item.status | status_class }}">{{ item.status | status_label }}</span></td>
+                <td class="tnum"><span class="cell-sub">{{ item.created_at | dt }}</span></td>
+              </tr>
+              {% else %}
+              <tr><td colspan="8" class="empty">No claims match these filters. Try a wider date range or clear the filters.</td></tr>
+              {% endfor %}
+            </tbody>
+          </table>
+        </div>
+        {% if summary.claims > preview_rows %}<p class="hint">Showing the latest {{ preview_rows }}. The Excel file has all {{ summary.claims }}.</p>{% endif %}
+      </section>
+      {% endif %}
+    </main>
+  </div>
+</div>
+{% endblock %}
+{% block scripts %}<script src="/static/admin-nav.js?v=1"></script>{% endblock %}

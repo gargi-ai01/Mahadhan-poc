@@ -1,0 +1,76 @@
+<section id="influencers" class="admin-panel admin-view" data-admin-view="influencers" aria-labelledby="influencers-title" hidden>
+  <div class="admin-panel-head">
+    <div>
+      <h2 id="influencers-title">Influencers</h2>
+      <p>Ranked by points credited from their link.</p>
+    </div>
+    <button type="button" class="ts-button" data-dialog="influencer-dialog" data-title="New influencer" data-action="/api/v1/admin/influencers" data-method="POST">New influencer</button>
+  </div>
+  {% if links_are_local %}
+  <p class="notice notice-warn">Links and QR codes point to this computer (localhost), so they will not open for anyone else. Set APP_BASE_URL to the website address before sharing or printing them.</p>
+  {% endif %}
+  <div class="table-wrap">
+    <table class="admin-table">
+      <thead>
+        <tr>
+          <th scope="col">Influencer</th>
+          <th scope="col" class="num">Link opens</th>
+          <th scope="col" class="num">Claims</th>
+          <th scope="col" class="num">Farmers</th>
+          <th scope="col" class="num">Credited</th>
+          <th scope="col" class="num">Invoice value</th>
+          <th scope="col" class="num">Points</th>
+          <th scope="col"><span class="sr-only">Actions</span></th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for row in d.leaderboard %}
+        {% set url = "/api/v1/admin/influencers/" ~ row.id %}
+        <tr>
+          <td>
+            <strong>{{ row.name }}</strong>
+            {% if not row.active %}<span class="admin-pill admin-pill-off">Paused</span>{% endif %}
+            <div class="cell-sub"><a href="/claim?ref={{ row.referral_id }}">/claim?ref={{ row.referral_id }}</a></div>
+          </td>
+          <td class="num">{{ row.opens }}</td>
+          <td class="num">{{ row.submissions }}</td>
+          <td class="num">{{ row.unique_farmers }}</td>
+          <td class="num">{{ row.credited }}</td>
+          <td class="num">{{ row.invoice_value | inr }}</td>
+          <td class="num"><strong>{{ row.points }}</strong></td>
+          <td>
+            <div class="row-actions">
+              <button type="button" class="button" data-dialog="influencer-dialog" data-title="Edit influencer" data-action="{{ url }}" data-method="PATCH" data-fill="{{ {'name': row.name} | tojson | forceescape }}" aria-label="Edit {{ row.name }}">Edit</button>
+              {% if row.active %}
+              <button type="button" class="button" data-action="{{ url }}" data-method="PATCH" data-body='{"active":false}' data-confirm="Pause {{ row.name }}?&#10;&#10;Their link still opens, but new claims will not count for them until you resume." data-done="{{ row.name }} is paused." aria-label="Pause {{ row.name }}">Pause</button>
+              {% else %}
+              <button type="button" class="button" data-action="{{ url }}" data-method="PATCH" data-body='{"active":true}' data-done="{{ row.name }} is active again." aria-label="Resume {{ row.name }}">Resume</button>
+              {% endif %}
+              <a class="button" href="{{ url }}/qr.png" download aria-label="Download QR code for {{ row.name }}">QR code</a>
+              <button type="button" class="button button-danger" data-action="{{ url }}" data-method="DELETE" data-confirm="Delete {{ row.name }}?&#10;&#10;They move to the recycle bin. Their past claims and points stay, but new claims from their link will not count for them." data-done="{{ row.name }} moved to the recycle bin." aria-label="Delete {{ row.name }}">Delete</button>
+            </div>
+          </td>
+        </tr>
+        {% else %}
+        <tr><td colspan="8" class="empty">No influencers yet. Add one to create their claim link.</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+
+  <dialog id="influencer-dialog" class="admin-dialog" aria-labelledby="influencer-dialog-title">
+    <form>
+      <h2 id="influencer-dialog-title">New influencer</h2>
+      <div class="field">
+        <label for="influencer-name">Influencer name</label>
+        <input id="influencer-name" name="name" maxlength="100" autocomplete="off" pattern=".*\S.*" title="Enter a name" required aria-describedby="influencer-hint" />
+        <p class="hint" id="influencer-hint">Farmers see this name on the claim page. The code and link are created for you and never change.</p>
+      </div>
+      <p class="notice notice-error" role="alert" hidden></p>
+      <div class="row-actions">
+        <button type="submit" class="ts-button">Save</button>
+        <button type="button" class="button" data-close>Cancel</button>
+      </div>
+    </form>
+  </dialog>
+</section>

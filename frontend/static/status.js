@@ -10,15 +10,6 @@ const resultsBox = document.getElementById("status-results");
 
 const MOBILE_PATTERN = /^[6-9]\d{9}$/;
 
-function escapeHtml(value) {
-  return String(value)
-    .replaceAll("&", "&amp;")
-    .replaceAll("<", "&lt;")
-    .replaceAll(">", "&gt;")
-    .replaceAll('"', "&quot;")
-    .replaceAll("'", "&#39;");
-}
-
 function showStatusError(message) {
   errorBox.textContent = message;
   errorBox.hidden = false;
@@ -28,85 +19,57 @@ function clearStatusError() {
   errorBox.hidden = true;
 }
 
-function displayStatusLabel(claim) {
-  switch (claim.status) {
-    case "CREDITED":
-      return { text: "Approved & Credited", cls: "status status-credited" };
-    case "APPROVED":
-      return { text: "Approved", cls: "status status-approved" };
-    case "MANUAL_REVIEW":
-      return { text: "Under Manual Review", cls: "status status-manual-review" };
-    case "CREDIT_FAILED":
-      return { text: "Approved (Points Pending)", cls: "status status-credit-failed" };
-    case "REJECTED":
-      return { text: "Rejected", cls: "status status-rejected" };
-    default:
-      return { text: claim.statusLabel || claim.status, cls: "status status-submitted" };
-  }
-}
-
 function renderClaims(claims) {
   resultsBox.hidden = false;
   if (!claims.length) {
-    resultsBox.innerHTML =
-      '<p class="status-empty">No invoice claims found for this mobile number.</p>';
+    resultsBox.innerHTML = `<p class="status-empty">${escapeHtml(t("status.empty"))}</p>`;
     resultsBox.focus();
     return;
   }
 
+  const items = claims.map((claim) => {
+    const view = claimView(claim);
+    const details = [[t("result.reference"), claim.id.slice(0, 8).toUpperCase()]];
+    if (claim.invoiceNumber) details.push([t("result.invoice_number"), claim.invoiceNumber]);
+    if (claim.points != null) details.push([t("status.points"), claim.points]);
+    if (claim.transactionId) details.push([t("result.transaction"), claim.transactionId]);
+    // A credited claim needs no explanation; the others say why and what is next.
+    const notes = claim.status === "CREDITED" ? [] : [view.why, view.next[0]].filter(Boolean);
+    return `
+      <li class="status-item">
+        <div class="status-item-top">
+          <span class="status ${view.cls}">${escapeHtml(view.badge)}</span>
+          <span class="status-item-date">${escapeHtml(claim.createdAt || "")}</span>
+        </div>
+        ${notes.map((note) => `<p class="status-item-note">${escapeHtml(note)}</p>`).join("")}
+        <dl class="status-item-meta">
+          ${details
+            .map(([label, value]) => `<div><dt>${escapeHtml(label)}</dt><dd>${escapeHtml(value)}</dd></div>`)
+            .join("")}
+        </dl>
+      </li>`;
+  });
   resultsBox.innerHTML = `
-    <h2 class="status-results-heading">Your submitted claims (${claims.length})</h2>
-    <ul class="status-list">
-      ${claims
-        .map((claim) => {
-          const badge = displayStatusLabel(claim);
-          const ref = claim.id.slice(0, 8).toUpperCase();
-          const details = [["Reference", ref]];
-          if (claim.invoiceNumber) details.push(["Invoice", claim.invoiceNumber]);
-          if (claim.points != null && claim.status !== "REJECTED") {
-            details.push(["Points", String(claim.points)]);
-          }
-          if (claim.transactionId) details.push(["Transaction ID", claim.transactionId]);
-          if (claim.status === "MANUAL_REVIEW" && claim.confidence != null) {
-            details.push(["Confidence", `${Math.round(claim.confidence * 100)}%`]);
-          }
-          return `
-            <li class="status-item">
-              <div class="status-item-top">
-                <span class="${badge.cls}">${escapeHtml(badge.text)}</span>
-                <span class="status-item-date">${escapeHtml(claim.createdAt || "")}</span>
-              </div>
-              ${
-                claim.rejectionReason
-                  ? `<p class="status-item-note">${escapeHtml(claim.rejectionReason)}</p>`
-                  : ""
-              }
-              <dl class="status-item-meta">
-                ${details
-                  .map(
-                    ([label, val]) =>
-                      `<div><dt>${escapeHtml(label)}</dt><dd>${escapeHtml(val)}</dd></div>`,
-                  )
-                  .join("")}
-              </dl>
-            </li>`;
-        })
-        .join("")}
-    </ul>`;
+    <h2 class="status-results-heading">${escapeHtml(t("status.results", { count: claims.length }))}</h2>
+    <ul class="status-list">${items.join("")}</ul>`;
   resultsBox.focus();
+}
+
+function failureText(error) {
+  return error instanceof TypeError ? t("error.network") : error.message;
 }
 
 sendOtpBtn.addEventListener("click", async () => {
   clearStatusError();
   const mobile = mobileInput.value.trim();
   if (!MOBILE_PATTERN.test(mobile)) {
-    showStatusError("Enter a valid 10-digit mobile number starting with 6, 7, 8 or 9.");
+    showStatusError(t("error.mobile_invalid"));
     mobileInput.focus();
     return;
   }
 
   sendOtpBtn.disabled = true;
-  sendOtpBtn.textContent = "Sending…";
+  sendOtpBtn.textContent = t("status.sending");
   try {
     const response = await fetch("/api/v1/otp/send", {
       method: "POST",
@@ -115,20 +78,20 @@ sendOtpBtn.addEventListener("click", async () => {
     });
     const payload = await response.json().catch(() => ({}));
     if (!response.ok) {
-      throw new Error(payload.message || "Could not send OTP. Try again.");
+      throw new Error(errorText(payload.code));
     }
     otpGroup.hidden = false;
     resultsBox.hidden = true;
     otpHint.textContent = payload.debugCode
-      ? `Local test OTP: ${payload.debugCode}`
-      : "OTP sent to your mobile number.";
+      ? t("status.otp_test", { code: payload.debugCode })
+      : t("status.otp_sent");
     otpHint.hidden = false;
     otpInput.focus();
   } catch (error) {
-    showStatusError(error.message || "Could not send OTP. Try again.");
+    showStatusError(failureText(error));
   } finally {
     sendOtpBtn.disabled = false;
-    sendOtpBtn.textContent = "Resend OTP";
+    sendOtpBtn.textContent = t("status.resend");
   }
 });
 
@@ -138,18 +101,19 @@ statusForm.addEventListener("submit", async (event) => {
   const mobile = mobileInput.value.trim();
   const code = otpInput.value.trim();
   if (!MOBILE_PATTERN.test(mobile)) {
-    showStatusError("Enter a valid 10-digit mobile number.");
+    showStatusError(t("error.mobile_invalid"));
     mobileInput.focus();
     return;
   }
   if (!/^\d{4,6}$/.test(code)) {
-    showStatusError("Enter the OTP sent to your mobile.");
+    showStatusError(t("error.otp_required"));
     otpInput.focus();
     return;
   }
 
   checkBtn.disabled = true;
-  checkBtn.textContent = "Checking…";
+  const checkLabel = checkBtn.innerHTML;
+  checkBtn.textContent = t("status.checking");
   try {
     const response = await fetch("/api/v1/claims/status", {
       method: "POST",
@@ -158,14 +122,13 @@ statusForm.addEventListener("submit", async (event) => {
     });
     const payload = await response.json().catch(() => ({}));
     if (!response.ok || !payload.ok) {
-      throw new Error(payload.message || "Could not verify OTP.");
+      throw new Error(errorText(payload.code));
     }
     renderClaims(payload.claims || []);
   } catch (error) {
-    showStatusError(error.message || "Could not verify OTP.");
+    showStatusError(failureText(error));
   } finally {
     checkBtn.disabled = false;
-    checkBtn.innerHTML =
-      'Check Status <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M5 12h12m0 0-4.5-4.5M17 12l-4.5 4.5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+    checkBtn.innerHTML = checkLabel;
   }
 });

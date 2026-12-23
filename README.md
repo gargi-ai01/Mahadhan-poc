@@ -15,22 +15,24 @@ backend/
     api/             HTTP layer only: validate → call service → typed response
       deps.py        injected settings, DB session, clients, admin guards
       routers/       health, pages, otp, claims, admin, uploads, whatsapp
-    services/        business logic (claims pipeline, validation, fraud, review, …)
+    services/        business logic (claims, validation, fraud, review, deletion, corrections, reports, …)
     clients/         external services with timeouts/retries (Gemini, SMS, Mahadhan)
     prompts/         OCR prompt builders
     schemas/         Pydantic request/response and OCR models
     models/          SQLAlchemy ORM entities
     core/            settings, database, errors, security, templating, clock
     seed.py          schema + reference data (influencers, products)
-  tests/             regression tests (stdlib unittest, in-process)
+  tests/             regression tests by area (stdlib unittest, in-process); shared setup in support.py
   scripts/           smoke_test.py against a running server
   run.py             dev server
   requirements.txt
   .env.example
 frontend/
-  templates/         Jinja pages (claim, home, admin dashboard, case page, sign-in)
+  templates/         Jinja pages (home, claim, status, admin dashboard, reports, case page, sign-in)
   static/            styles.css, font.css (Figtree, embedded, OFL.txt), claim.js,
-                     admin.js (status filter), review.js (approve / reject)
+                     status.js, photo-check.js, i18n.js, admin.js (menu, filters),
+                     admin-actions.js (add, edit, delete, restore), corrections.js, review.js
+  i18n/              farmer page text: en.json, mr.json, hi.json (same keys in each)
 ```
 
 ## Frontend
@@ -60,6 +62,9 @@ python run.py
 Open http://localhost:8000, `/claim?source=whatsapp`, `/claim?ref=INF001`,
 `/status` (claim status by mobile and OTP), and `/admin/login` (dev password `mahadhan-admin`).
 
+Set `APP_BASE_URL` to the public address before sharing influencer links or printing QR
+codes. `REVIEW_DAYS` (default 2) is the review time promised to farmers.
+
 ## Checks
 
 ```bash
@@ -73,10 +78,20 @@ python scripts/smoke_test.py              # needs `python run.py` running
 | Method | Path | Notes |
 |---|---|---|
 | POST | `/otp/send`, `/otp/verify` | send / check a mobile OTP |
-| POST | `/claims` | multipart claim; returns status, points, transaction id |
+| POST | `/claims` | multipart claim; returns status, a public `reason`, and points once credited |
 | POST | `/claims/status` | verify the OTP, then list that mobile's claims |
 | POST | `/admin/login`, `/admin/logout` | admin session cookie |
 | POST | `/admin/submissions/{id}/review` | approve or reject a review or credit-failed case |
+| PUT | `/admin/submissions/{id}/invoice` | correct the reading of a claim in review; never approves |
+| DELETE | `/admin/submissions/{id}` | move to the recycle bin; credited points are taken back |
+| POST | `/admin/submissions/{id}/restore` | restore; credits the points again |
+| DELETE | `/admin/submissions/{id}/permanent` | delete a binned claim and its bill; audit events stay |
+| POST | `/admin/influencers` | add an influencer; returns their code and claim link |
+| PATCH, DELETE | `/admin/influencers/{id}` | rename, pause or resume; move to the recycle bin |
+| POST | `/admin/influencers/{id}/restore` | restore an influencer |
+| GET | `/admin/influencers/{id}/qr.png` | QR code of their claim link |
+| POST, PATCH | `/admin/products`, `/admin/products/{id}` | add, edit, switch on or off |
+| GET | `/admin/reports/claims.xlsx` | Excel export, same filters as the `/admin/reports` page |
 | GET | `/uploads/{name}` | invoice file, admin only |
 | GET/POST | `/whatsapp/webhook` | Meta verification and "Hi" → claim link |
 | GET | `/health` | liveness (no `/api/v1` prefix) |
@@ -104,6 +119,21 @@ Points: matched products use their own `points_per_unit`. **Interim rule:** a cl
 with no matching product is still approved, at 20 points per unit
 (`DEFAULT_POINTS_PER_UNIT`), until the business supplies its eligibility rule. The PRD
 asks for at least one eligible product.
+
+## Languages
+
+Farmer pages come in English (default), Marathi and Hindi; `/language?to=mr&next=/claim`
+remembers the choice in a cookie. The admin panel is English. API errors carry a stable
+`code` that the page translates. Farmers never see the confidence score or internal reasons.
+
+## Recycle bin
+
+- Deleting a claim hides it from every list and figure and reverses credited points. If
+  the reversal fails, nothing is deleted.
+- Restoring credits the points again. It is refused if the same bill has since been
+  claimed and accepted.
+- Deleted or paused influencers keep past claims; new claims from their link are not
+  attributed. They cannot be deleted forever, so a printed code is never reused.
 
 ## Demo tips (stub OCR)
 

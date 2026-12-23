@@ -1,0 +1,72 @@
+<section id="bin" class="admin-panel admin-view" data-admin-view="bin" aria-labelledby="bin-title" hidden>
+  <div class="admin-panel-head">
+    <div>
+      <h2 id="bin-title">Recycle bin</h2>
+      <p>Items stay here until you restore them. Nothing is removed automatically.</p>
+    </div>
+  </div>
+
+  <h3>Claims <span class="count">{{ d.trashed_claims | length }}</span></h3>
+  <div class="table-wrap">
+    <table class="admin-table">
+      <thead>
+        <tr>
+          <th scope="col">Invoice</th>
+          <th scope="col">Farmer</th>
+          <th scope="col">Status</th>
+          <th scope="col">Points</th>
+          <th scope="col">Deleted</th>
+          <th scope="col"><span class="sr-only">Actions</span></th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for item in d.trashed_claims %}
+        {% set url = "/api/v1/admin/submissions/" ~ item.id %}
+        {% set label = (item.invoice.invoice_number if item.invoice and item.invoice.invoice_number else "Claim with no invoice number") ~ " from " ~ item.farmer_name %}
+        {% set taken_back = item.reward and item.reward.status == "REVERSED" %}
+        <tr>
+          <td><strong>{{ item.invoice.invoice_number if item.invoice and item.invoice.invoice_number else "No invoice number" }}</strong><div class="cell-sub">{{ (item.invoice.amount if item.invoice else none) | inr }}</div></td>
+          <td>{{ item.farmer_name }}<div class="cell-sub tnum">{{ item.mobile }}</div></td>
+          <td><span class="{{ item.status | status_class }}">{{ item.status | status_label }}</span></td>
+          <td>{% if taken_back %}{{ item.reward.points }} taken back{% else %}None credited{% endif %}</td>
+          <td class="tnum"><span class="cell-sub">{{ item.deleted_at | dt }}</span></td>
+          <td>
+            <div class="row-actions">
+              <button type="button" class="button" data-action="{{ url }}/restore"{% if taken_back %} data-confirm="Restore {{ label }}?&#10;&#10;{{ item.reward.points }} points will be credited to the farmer again."{% endif %} data-done="{{ label }} restored." aria-label="Restore {{ label }}">Restore</button>
+              <button type="button" class="button button-danger" data-action="{{ url }}/permanent" data-method="DELETE" data-confirm="Permanently delete {{ label }}?&#10;&#10;The claim and its bill cannot be recovered." data-done="{{ label }} permanently deleted." aria-label="Permanently delete {{ label }}">Delete forever</button>
+            </div>
+          </td>
+        </tr>
+        {% else %}
+        <tr><td colspan="6" class="empty">No deleted claims.</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+
+  <h3>Influencers <span class="count">{{ d.trashed_influencers | length }}</span></h3>
+  <div class="table-wrap">
+    <table class="admin-table">
+      <thead>
+        <tr>
+          <th scope="col">Influencer</th>
+          <th scope="col">Code</th>
+          <th scope="col">Deleted</th>
+          <th scope="col"><span class="sr-only">Actions</span></th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for item in d.trashed_influencers %}
+        <tr>
+          <td><strong>{{ item.name }}</strong></td>
+          <td class="tnum">{{ item.referral_id }}</td>
+          <td class="tnum"><span class="cell-sub">{{ item.deleted_at | dt }}</span></td>
+          <td><div class="row-actions"><button type="button" class="button" data-action="/api/v1/admin/influencers/{{ item.id }}/restore" data-done="{{ item.name }} restored." aria-label="Restore {{ item.name }}">Restore</button></div></td>
+        </tr>
+        {% else %}
+        <tr><td colspan="4" class="empty">No deleted influencers.</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</section>
