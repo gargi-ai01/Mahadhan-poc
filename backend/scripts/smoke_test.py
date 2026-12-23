@@ -77,12 +77,13 @@ def main() -> None:
         files={"invoice": (invoice[0], io.BytesIO(b"x" * 1200), "image/jpeg")},
     )
     dup_payload = duplicate.json()
-    if not dup_payload.get("ok") or dup_payload["submission"]["status"] != "REJECTED":
-        fail(f"duplicate was not rejected: {duplicate.text}")
+    if not dup_payload.get("ok") or dup_payload["submission"]["status"] != "MANUAL_REVIEW":
+        fail(f"duplicate was not held for review: {duplicate.text}")
     if "Duplicate invoice" not in (dup_payload["submission"].get("rejectionReason") or ""):
         fail("duplicate reason missing")
 
-    rejected = client.post(
+    # Interim rule: a clear bill with no matching product is credited at default points.
+    unmatched = client.post(
         "/api/v1/claims",
         data={
             "farmerName": "Sita Devi",
@@ -91,9 +92,9 @@ def main() -> None:
         },
         files={"invoice": dummy_file("reject-invoice.jpg")},
     )
-    reject_payload = rejected.json()
-    if reject_payload["submission"]["status"] != "REJECTED":
-        fail(f"reject stub failed: {rejected.text}")
+    unmatched_payload = unmatched.json()
+    if unmatched_payload["submission"]["status"] != "CREDITED":
+        fail(f"unmatched-product claim was not credited: {unmatched.text}")
 
     review = client.post(
         "/api/v1/claims",

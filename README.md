@@ -57,8 +57,8 @@ copy .env.example .env
 python run.py
 ```
 
-Open http://localhost:8000, `/claim?source=whatsapp`, `/claim?ref=INF001`, and
-`/admin/login` (dev password `mahadhan-admin`).
+Open http://localhost:8000, `/claim?source=whatsapp`, `/claim?ref=INF001`,
+`/status` (claim status by mobile and OTP), and `/admin/login` (dev password `mahadhan-admin`).
 
 ## Checks
 
@@ -74,6 +74,7 @@ python scripts/smoke_test.py              # needs `python run.py` running
 |---|---|---|
 | POST | `/otp/send`, `/otp/verify` | send / check a mobile OTP |
 | POST | `/claims` | multipart claim; returns status, points, transaction id |
+| POST | `/claims/status` | verify the OTP, then list that mobile's claims |
 | POST | `/admin/login`, `/admin/logout` | admin session cookie |
 | POST | `/admin/submissions/{id}/review` | approve or reject a review or credit-failed case |
 | GET | `/uploads/{name}` | invoice file, admin only |
@@ -85,18 +86,34 @@ python scripts/smoke_test.py              # needs `python run.py` running
 1. Mobile number is collected on the claim form (OTP is currently skipped — scoped
    exception vs PRD BR03; `/api/v1/otp/*` remains available).
 2. Invoice stored under a random name; read by Gemini, or by the stub without a key.
-3. No eligible product, or a duplicate invoice number → **REJECTED**.
-4. Any hard fraud signal (bad PIN, zero amount) → **REJECTED**.
-5. Low OCR confidence **or any review signal** (small file, unusual PIN region,
-   rapid resubmits, high amount, line totals ≠ invoice total) → **MANUAL_REVIEW**.
-6. Otherwise **APPROVED** → credited → **CREDITED**, or **CREDIT_FAILED** if the
+3. Any hard fraud signal → **REJECTED**: a PIN of one repeated digit, or a readable
+   bill with a zero total.
+4. Low OCR confidence (below `AI_CONFIDENCE_THRESHOLD`, default 0.7) **or any review
+   signal** → **MANUAL_REVIEW**. Review signals:
+   - blank, blurry or otherwise unreadable bill, or a failed Gemini read
+   - invoice number already claimed (the case names the earlier submission)
+   - line amounts that do not match the total, allowing for separate tax and discount
+   - total above ₹2,50,000
+   - PIN outside the regions in `VALID_PIN_PREFIXES` (`services/fraud.py`)
+   - third or later claim from one mobile within 15 minutes
+   - file smaller than 800 bytes
+5. Otherwise **APPROVED** → credited → **CREDITED**, or **CREDIT_FAILED** if the
    Mahadhan API fails (an admin can retry).
+
+Points: matched products use their own `points_per_unit`. **Interim rule:** a clear bill
+with no matching product is still approved, at 20 points per unit
+(`DEFAULT_POINTS_PER_UNIT`), until the business supplies its eligibility rule. The PRD
+asks for at least one eligible product.
 
 ## Demo tips (stub OCR)
 
-- File name containing `blurry` or `review` → manual review.
-- File name containing `reject` or `invalid` → rejected (no eligible product).
-- Same file name and size twice → duplicate rejected.
+- File name containing `blurry` or `review` → manual review (low confidence).
+- File name containing `blank` or `unreadable` → manual review (unreadable bill).
+- File name containing `reject` or `invalid` → a non-Mahadhan product, currently
+  credited at the interim default points.
+- Same file name and size twice → the second goes to manual review as a duplicate.
+- Use a new mobile number after two claims within 15 minutes, or the next one is held
+  for review.
 - Set `GEMINI_API_KEY` in `backend/.env` to read real invoices. Without it the case
   page warns "Test reader"; if Gemini fails it warns "Automatic reading failed".
 

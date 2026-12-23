@@ -91,7 +91,12 @@ def _collect_signals(
     amount_signal = (
         fraud.detect_amount_anomaly(extracted.amount) if extracted.readable else None
     )
-    candidates = [amount_signal]
+    candidates = [
+        fraud.validate_pin_code(pin_code),
+        fraud.detect_suspicious_file(file_size=file_size),
+        fraud.detect_rapid_resubmits(db, mobile),
+        amount_signal,
+    ]
     if not extracted.readable:
         reason = extracted.unreadableReason.strip() or "Invoice image is blank, blurry, or unreadable."
         candidates.append(FraudSignal("UNREADABLE_INVOICE", "review", reason))

@@ -109,18 +109,25 @@ class ClaimApiTests(unittest.TestCase):
         self.assertEqual(result["submission"]["status"], "CREDITED")
         self.assertTrue(result["submission"]["transactionId"].startswith("MDH-"))
 
-    def test_small_file_is_not_held_for_review(self) -> None:
-        result = self.claim(size=500)
-        self.assertEqual(result["submission"]["status"], "CREDITED")
+    def test_small_file_signal_holds_claim_for_review(self) -> None:
+        result = self.claim(size=500)  # FILE_TOO_SMALL is a review signal
+        self.assertEqual(result["submission"]["status"], "MANUAL_REVIEW")
+        self.assertIsNone(result["submission"]["transactionId"])
+        self.assertIn("unusually small", result["submission"]["rejectionReason"])
 
-    def test_any_valid_pin_is_credited(self) -> None:
+    def test_unknown_region_pin_holds_claim_for_review(self) -> None:
         result = self.claim(pin="990001")
-        self.assertEqual(result["submission"]["status"], "CREDITED")
+        self.assertEqual(result["submission"]["status"], "MANUAL_REVIEW")
 
-    def test_rapid_resubmits_are_not_held_for_review(self) -> None:
+    def test_repeated_digit_pin_is_rejected(self) -> None:
+        result = self.claim(pin="111111")
+        self.assertEqual(result["submission"]["status"], "REJECTED")
+        self.assertIsNone(result["submission"]["transactionId"])
+
+    def test_rapid_resubmits_hold_third_claim(self) -> None:
         mobile = new_mobile()
         statuses = [self.claim(mobile=mobile)["submission"]["status"] for _ in range(3)]
-        self.assertEqual(statuses, ["CREDITED", "CREDITED", "CREDITED"])
+        self.assertEqual(statuses, ["CREDITED", "CREDITED", "MANUAL_REVIEW"])
 
     def test_decide_precedence(self) -> None:
         review = FraudSignal("X", "review", "check me")
