@@ -23,7 +23,7 @@
       data-sub-influencers="Ranked by points credited from their link."
       data-sub-products="Which products earn points, and how many."
       data-sub-bin="Deleted claims and influencers. Restore them here."
-      data-sub-outbox="Logged here until the WhatsApp provider is connected."
+      data-sub-outbox="Messages are kept here and are not sent yet."
     >
       <header class="admin-page-head">
         <div>
@@ -189,7 +189,7 @@
             <aside class="admin-highlight">
               <span class="admin-highlight-tag">Mahadhan Rewards</span>
               <h3>{{ d.queue | length }} {{ "case" if d.queue | length == 1 else "cases" }} awaiting review</h3>
-              <p>Verify uploaded bills side-by-side with extracted OCR fields before crediting points.</p>
+              <p>Verify uploaded bills side-by-side with the details read from them before crediting points.</p>
               {% if d.queue %}
               <a href="/admin/submissions/{{ d.queue[0].id }}" class="admin-highlight-btn">Start Reviewing</a>
               {% else %}
@@ -221,7 +221,7 @@
                 <span class="admin-rail-ico is-green" aria-hidden="true">✓</span>
                 <div>
                   <strong>{{ d.low_confidence }} low confidence reads</strong>
-                  <span>Below {{ (0.7 * 100) | int }}% OCR threshold</span>
+                  <span>Below {{ (0.7 * 100) | int }}% limit</span>
                 </div>
               </li>
             </ul>
@@ -465,7 +465,7 @@
         <div class="admin-panel-head">
           <div>
             <h2 id="outbox-title">WhatsApp outbox</h2>
-            <p>Logged here until the WhatsApp provider is connected.</p>
+            <p>Messages are kept here and are not sent yet.</p>
           </div>
         </div>
         <div class="table-wrap">

@@ -159,7 +159,7 @@ def _store_extraction(
         submission_id=submission.id,
         action="EXTRACTED",
         detail=(
-            f"provider={extracted.provider}; invoice={extracted.invoiceNumber}; "
+            f"invoice={extracted.invoiceNumber}; "
             f"confidence={extracted.confidence}"
         ),
     )

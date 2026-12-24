@@ -1211,11 +1211,6 @@ body:has(.landing) {
   height: 1.45rem;
 }
 
-.landing-dev {
-  color: var(--land-muted);
-  font-size: 0.875rem;
-}
-
 .landing-status {
   display: grid;
   gap: 1rem;

@@ -15,6 +15,7 @@ from starlette.responses import Response
 from app.core.clock import to_ist
 from app.core.config import get_settings
 from app.core.i18n import LANGUAGES, Translator, language_of
+from app.core.wording import plain_text
 from app.services.storage import upload_url
 
 templates = Jinja2Templates(directory=str(get_settings().frontend_dir / "templates"))
@@ -77,6 +78,7 @@ templates.env.filters.update(
     inr=format_inr,
     dt=format_datetime,
     ocr_provider=ocr_provider,
+    plain=plain_text,
     upload_url=upload_url,
 )
 

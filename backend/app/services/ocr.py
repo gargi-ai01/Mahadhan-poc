@@ -166,10 +166,10 @@ def extract_invoice(
         logger.warning("Gemini extraction failed; using fallback for manual review", exc_info=True)
         return ExtractedInvoice(
             readable=False,
-            unreadableReason="OCR service could not read the image.",
+            unreadableReason="The bill could not be read automatically.",
             invoiceNumber="",
             invoiceDate="",
-            dealerName="Unreadable (OCR fallback)",
+            dealerName="Unreadable",
             amount=0,
             confidence=min(0.25, FALLBACK_MAX_CONFIDENCE),
             lines=[],

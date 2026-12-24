@@ -49,7 +49,7 @@ _Last updated: 2026-12-23_
 
 ## Verification
 
-- `cd backend && python -m unittest discover -s tests -v` → 68 tests OK.
+- `cd backend && python -m unittest discover -s tests -v` → 70 tests OK.
 - `scripts/smoke_test.py` → PASS (temporary server on port 8765, stub OCR,
   throwaway database).
 - Authenticated `GET /admin` returns the new shell (`admin-app`, metrics, search).

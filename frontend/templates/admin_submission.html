@@ -57,7 +57,7 @@
         </h2>
         {% if submission.rejection_reason %}
         <p class="{{ 'notice notice-error' if submission.status == 'CREDIT_FAILED' else 'decision-reason' }}">
-          {{ submission.rejection_reason }}
+          {{ submission.rejection_reason | plain }}
         </p>
         {% endif %}
         <p class="decision-scope">
@@ -86,7 +86,7 @@
           {% if submission.review_note %}<div><dt>Admin note</dt><dd>{{ submission.review_note }}</dd></div>{% endif %}
         </dl>
         {% if submission.rejection_reason %}
-        <p class="muted" style="margin-top: 0.85rem;">{{ submission.rejection_reason }}</p>
+        <p class="muted" style="margin-top: 0.85rem;">{{ submission.rejection_reason | plain }}</p>
         {% endif %}
       </section>
       {% endif %}
@@ -139,7 +139,7 @@
             <span>Automatic reading failed <small>The fields below are placeholders. Read the bill itself.</small></span></li>
           {% elif provider == "stub" %}
           <li class="check check-warn"><span class="check-mark" aria-hidden="true">!</span>
-            <span>Test reader <small>Fields come from the demo reader, not the image.</small></span></li>
+            <span>Sample details <small>These are sample values, not read from this bill.</small></span></li>
           {% endif %}
 
           {% if submission.referral_conflict %}
@@ -160,7 +160,7 @@
         <dl class="read-fields">
           <div><dt>Invoice number</dt><dd>{{ invoice.invoice_number or "—" }}</dd></div>
           <div><dt>Date</dt><dd>{{ invoice.invoice_date or "—" }}</dd></div>
-          <div><dt>Dealer</dt><dd>{{ invoice.dealer_name or "—" }}</dd></div>
+          <div><dt>Dealer</dt><dd>{{ (invoice.dealer_name | plain) or "—" }}</dd></div>
           <div><dt>Total</dt><dd>{{ invoice.amount | inr }}</dd></div>
         </dl>
         <div class="table-wrap lines-table">
@@ -205,7 +205,7 @@
           <span class="timeline-action">{{ event.action | replace("_", " ") | capitalize }}</span>
           <span><time>{{ event.created_at | dt }}</time> · <span class="actor">{{ event.actor }}</span></span>
         </div>
-        {% if event.detail %}<p>{{ event.detail }}</p>{% endif %}
+        {% if event.detail %}<p>{{ event.detail | plain }}</p>{% endif %}
       </li>
       {% else %}
       <li><p>No events recorded.</p></li>
@@ -221,7 +221,7 @@
 <script src="/static/review.js?v=2"></script>
 {% endif %}
 {% if submission.status == "MANUAL_REVIEW" and submission.invoice %}
-<script src="/static/corrections.js?v=1"></script>
+<script src="/static/corrections.js?v=2"></script>
 {% endif %}
 <script src="/static/admin-nav.js?v=1"></script>
 {% endblock %}

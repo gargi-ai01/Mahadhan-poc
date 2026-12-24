@@ -15,7 +15,7 @@
   <div class="correction-fields">
     <label>Invoice number<input name="invoiceNumber" maxlength="64" pattern=".*\S.*" title="Enter the invoice number" value="{{ invoice.invoice_number or '' }}" required /></label>
     <label>Date<input name="invoiceDate" type="date" value="{{ invoice.invoice_date or '' }}" required /></label>
-    <label>Dealer<input name="dealerName" maxlength="200" pattern=".*\S.*" title="Enter the dealer" value="{{ invoice.dealer_name or '' }}" required /></label>
+    <label>Dealer<input name="dealerName" maxlength="200" pattern=".*\S.*" title="Enter the dealer" value="{{ invoice.dealer_name | plain }}" required /></label>
     <label>Total (₹)<input name="amount" type="number" inputmode="decimal" min="0.01" max="100000000" step="any" value="{{ '%.12g' | format(invoice.amount) if invoice.amount else '' }}" required /></label>
     <label>Tax shown separately (₹)<input name="taxAmount" type="number" inputmode="decimal" min="0" max="100000000" step="any" value="{{ '%.12g' | format(reading.tax) }}" required /></label>
     <label>Discount shown separately (₹)<input name="discountAmount" type="number" inputmode="decimal" min="0" max="100000000" step="any" value="{{ '%.12g' | format(reading.discount) }}" required /></label>

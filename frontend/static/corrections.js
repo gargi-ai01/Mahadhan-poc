@@ -1,4 +1,4 @@
-// Case page: let an admin correct what the AI read. The server recalculates everything.
+// Case page: let an admin correct what was read from the bill. The server recalculates everything.
 const correctionForm = document.getElementById("correction-form");
 const correctionOpen = document.getElementById("correction-open");
 const correctionLines = document.getElementById("correction-lines");

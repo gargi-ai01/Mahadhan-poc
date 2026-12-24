@@ -60,7 +60,7 @@ python run.py
 ```
 
 Open http://localhost:8000, `/claim?source=whatsapp`, `/claim?ref=INF001`,
-`/status` (claim status by mobile and OTP), and `/admin/login` (dev password `mahadhan-admin`).
+`/status` (claim status by mobile and OTP; the local test OTP is `123456`), and `/admin/login` (dev password `mahadhan-admin`).
 
 Set `APP_BASE_URL` to the public address before sharing influencer links or printing QR
 codes. `REVIEW_DAYS` (default 2) is the review time promised to farmers.
@@ -126,6 +126,11 @@ Farmer pages come in English (default), Marathi and Hindi; `/language?to=mr&next
 remembers the choice in a cookie. The admin panel is English. API errors carry a stable
 `code` that the page translates. Farmers never see the confidence score or internal reasons.
 
+## Wording
+
+Pages never name the technology behind them (AI, OCR, vendors, settings, endpoints).
+`core/wording.py` cleans older saved text when it is shown or exported.
+
 ## Recycle bin
 
 - Deleting a claim hides it from every list and figure and reverses credited points. If
@@ -145,7 +150,7 @@ remembers the choice in a cookie. The admin panel is English. API errors carry a
 - Use a new mobile number after two claims within 15 minutes, or the next one is held
   for review.
 - Set `GEMINI_API_KEY` in `backend/.env` to read real invoices. Without it the case
-  page warns "Test reader"; if Gemini fails it warns "Automatic reading failed".
+  page warns "Sample details"; if Gemini fails it warns "Automatic reading failed".
 
 ## Production guard
 

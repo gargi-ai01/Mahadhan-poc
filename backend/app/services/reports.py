@@ -17,6 +17,7 @@ from sqlalchemy.orm import Query, Session, joinedload
 from app.core.clock import IST, to_ist
 from app.core.errors import InputError
 from app.core.templating import channel_label, status_label
+from app.core.wording import plain_text
 from app.models import Influencer, Invoice, Reward, RewardStatus, Submission, SubmissionStatus
 from app.services.audit import write_audit
 
@@ -176,14 +177,14 @@ def _row_values(item: Submission) -> list[object]:
         item.influencer.name if item.influencer else None,
         invoice.invoice_number if invoice else None,
         invoice.invoice_date if invoice else None,
-        invoice.dealer_name if invoice else None,
+        plain_text(invoice.dealer_name) if invoice else None,
         ", ".join(line.product_name for line in lines),
         sum(line.quantity or 0 for line in lines),
         invoice.amount if invoice else None,
         item.points_calculated,
         credited.points if credited else 0,
         credited.transaction_id if credited else None,
-        item.rejection_reason,
+        plain_text(item.rejection_reason),
     ]
 
 

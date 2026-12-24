@@ -70,13 +70,12 @@ def claim_page(
 def admin_login_page(
     request: Request,
     next: str | None = Query(None, max_length=200),  # noqa: A002  (public query name)
-    settings: Settings = Depends(get_settings),
 ) -> Response:
     """Admin sign-in form."""
     return render(
         request,
         "admin_login.html",
-        {"next_path": safe_admin_path(next), "show_dev_hint": not settings.is_production},
+        {"next_path": safe_admin_path(next)},
     )
 
 
@@ -99,7 +98,6 @@ def admin_login_submit(
             {
                 "next_path": target,
                 "error": error.message,
-                "show_dev_hint": not settings.is_production,
             },
             status_code=error.status_code,
         )
